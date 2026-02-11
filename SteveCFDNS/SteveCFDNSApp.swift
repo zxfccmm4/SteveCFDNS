@@ -1,32 +1,32 @@
-//
-//  SteveCFDNSApp.swift
-//  SteveCFDNS
-//
-//  Created by Steve Zhou on 2026/2/11.
-//
-
 import SwiftUI
 import SwiftData
 
 @main
 struct SteveCFDNSApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    // MARK: - State
+
+    @State private var authManager = AuthManager()
+
+    // MARK: - Scene
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AppRootView()
+                .environment(authManager)
         }
-        .modelContainer(sharedModelContainer)
+        .modelContainer(for: [CachedZone.self, CachedDNSRecord.self])
+    }
+}
+
+private struct AppRootView: View {
+
+    @Environment(\.modelContext) private var modelContext
+
+    var body: some View {
+        ContentView()
+            .task {
+                CacheManager.shared.configure(context: modelContext)
+            }
     }
 }

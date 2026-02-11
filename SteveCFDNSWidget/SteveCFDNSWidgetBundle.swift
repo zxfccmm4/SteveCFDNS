@@ -1,0 +1,10 @@
+import WidgetKit
+import SwiftUI
+
+@main
+struct SteveCFDNSWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        ZoneStatusWidget()
+        TrafficOverviewWidget()
+    }
+}

@@ -1,0 +1,41 @@
+import Foundation
+
+nonisolated enum LogExportFormat: String, CaseIterable, Sendable {
+    case text
+    case json
+}
+
+@Observable
+final class LogsViewModel {
+    private(set) var entries: [AppLogEntry] = []
+    var levelFilter: AppLogLevel?
+    var exportURL: URL?
+
+    var filteredEntries: [AppLogEntry] {
+        guard let levelFilter else { return entries }
+        return entries.filter { $0.level == levelFilter }
+    }
+
+    func load() async {
+        entries = await AppLogger.shared.allEntries()
+    }
+
+    func clear() async {
+        await AppLogger.shared.clear()
+        entries = []
+        exportURL = nil
+    }
+
+    func prepareExport(_ format: LogExportFormat) async {
+        switch format {
+        case .text:
+            exportURL = await AppLogger.shared.exportPlainTextFile()
+        case .json:
+            exportURL = await AppLogger.shared.exportJSONFile()
+        }
+    }
+
+    func loadLatestErrorText() async -> String? {
+        await AppLogger.shared.latestErrorText()
+    }
+}
