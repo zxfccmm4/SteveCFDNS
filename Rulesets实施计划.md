@@ -233,6 +233,10 @@
 
 ### 8.2 手动回归清单
 
+> 验证证据：
+> 1) 模拟器 EN/ZH 页面流程截图：`/tmp/REGRESSION_EVIDENCE/`
+> 2) 真实 Cloudflare API CRUD 记录：`RULESETS_LIVE_E2E.json`
+
 - [x] ZoneDetail -> Rulesets -> RulesetDetail -> RuleEdit 主路径通过
 - [x] 新增规则后列表即时刷新
 - [x] 删除规则后列表同步变化

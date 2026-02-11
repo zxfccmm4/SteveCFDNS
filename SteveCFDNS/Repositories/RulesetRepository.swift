@@ -58,8 +58,8 @@ final class RulesetRepository {
         isLoading = true
         error = nil
         do {
-            let response: APIResponse<[RulesetRule]> = try await apiClient.request(.listRulesetRules(zoneId: zoneId, rulesetId: rulesetId))
-            selectedRulesetRules = response.result
+            let response: APIResponse<Ruleset> = try await apiClient.request(.getRuleset(zoneId: zoneId, rulesetId: rulesetId))
+            selectedRulesetRules = response.result.rules
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
@@ -70,20 +70,20 @@ final class RulesetRepository {
     }
 
     func createRule(rulesetId: String, body: RulesetRuleCreateBody) async throws {
-        let _: APIResponse<RulesetRule> = try await apiClient.request(.createRulesetRule(zoneId: zoneId, rulesetId: rulesetId, body: body))
+        let response: APIResponse<Ruleset> = try await apiClient.request(.createRulesetRule(zoneId: zoneId, rulesetId: rulesetId, body: body))
         Task { await AppLogger.shared.info("rulesets", "rule created", details: rulesetId) }
-        await fetchRules(rulesetId: rulesetId)
+        selectedRulesetRules = response.result.rules
     }
 
     func updateRule(rulesetId: String, ruleId: String, body: RulesetRuleUpdateBody) async throws {
-        let _: APIResponse<RulesetRule> = try await apiClient.request(.updateRulesetRule(zoneId: zoneId, rulesetId: rulesetId, ruleId: ruleId, body: body))
+        let response: APIResponse<Ruleset> = try await apiClient.request(.updateRulesetRule(zoneId: zoneId, rulesetId: rulesetId, ruleId: ruleId, body: body))
         Task { await AppLogger.shared.info("rulesets", "rule updated", details: ruleId) }
-        await fetchRules(rulesetId: rulesetId)
+        selectedRulesetRules = response.result.rules
     }
 
     func deleteRule(rulesetId: String, ruleId: String) async throws {
-        let _: APIResponseOptional<EmptyResult> = try await apiClient.requestOptional(.deleteRulesetRule(zoneId: zoneId, rulesetId: rulesetId, ruleId: ruleId))
+        let response: APIResponse<Ruleset> = try await apiClient.request(.deleteRulesetRule(zoneId: zoneId, rulesetId: rulesetId, ruleId: ruleId))
         Task { await AppLogger.shared.warning("rulesets", "rule deleted", details: ruleId) }
-        selectedRulesetRules.removeAll { $0.id == ruleId }
+        selectedRulesetRules = response.result.rules
     }
 }
