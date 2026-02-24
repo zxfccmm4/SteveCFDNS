@@ -98,6 +98,7 @@ actor CloudflareAPIClient {
         await rateLimiter.update(from: httpResponse)
 
         try validateStatusCode(httpResponse, data: data)
+        await logTokenDetailsPayloadIfNeeded(endpoint: endpoint, data: data)
 
         do {
             return try decoder.decode(APIResponse<T>.self, from: data)
@@ -105,6 +106,23 @@ actor CloudflareAPIClient {
             Task { await AppLogger.shared.error("network", "decode failed", details: error.localizedDescription) }
             throw APIError.decodingFailed(error.localizedDescription)
         }
+    }
+
+
+    /// Probe an endpoint: only checks HTTP status code, does NOT decode body.
+    /// Use for permission checks where we only care about 2xx vs 403 vs 401.
+    func requestProbe(_ endpoint: APIEndpoint) async throws {
+        try await rateLimiter.waitIfNeeded()
+
+        let urlRequest = try buildRequest(endpoint)
+        let (data, response) = try await performRequest(urlRequest)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+
+        await rateLimiter.update(from: httpResponse)
+        try validateStatusCode(httpResponse, data: data)
     }
 
     /// For endpoints that return optional result (e.g. DELETE)
@@ -124,10 +142,28 @@ actor CloudflareAPIClient {
 
         try validateStatusCode(httpResponse, data: data)
 
+        if data.isEmpty {
+            return APIResponseOptional(success: true, errors: [], messages: [], result: nil, resultInfo: nil)
+        }
+
+        if let payload = String(data: data, encoding: .utf8) {
+            let trimmedPayload = payload.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+            if trimmedPayload.isEmpty || trimmedPayload == "null" {
+                return APIResponseOptional(success: true, errors: [], messages: [], result: nil, resultInfo: nil)
+            }
+        }
+
         do {
             return try decoder.decode(APIResponseOptional<T>.self, from: data)
         } catch let error as DecodingError {
-            Task { await AppLogger.shared.error("network", "decode optional failed", details: error.localizedDescription) }
+            let payloadPreview = String(data: data.prefix(200), encoding: .utf8) ?? "<non-utf8 payload>"
+            Task {
+                await AppLogger.shared.error(
+                    "network",
+                    "decode optional failed",
+                    details: "\(error.localizedDescription) | payload: \(payloadPreview)"
+                )
+            }
             throw APIError.decodingFailed(error.localizedDescription)
         }
     }
@@ -262,7 +298,10 @@ actor CloudflareAPIClient {
         case 401:
             throw APIError.unauthorized
         case 403:
-            throw APIError.forbidden
+            let errorResponse = try? decoder.decode(
+                APIResponse<EmptyResult>.self, from: data
+            )
+            throw APIError.forbidden(errors: errorResponse?.errors ?? [])
         case 404:
             throw APIError.notFound
         case 429:
@@ -282,6 +321,54 @@ actor CloudflareAPIClient {
                 errors: errorResponse?.errors ?? []
             )
         }
+    }
+
+    private func logTokenDetailsPayloadIfNeeded(endpoint: APIEndpoint, data: Data) async {
+        #if DEBUG
+        guard shouldLogTokenDetailsPayload else { return }
+        guard case .getTokenDetails(let tokenId) = endpoint else { return }
+
+        let rawPayload = String(data: data, encoding: .utf8) ?? "<non-utf8 payload>"
+        await AppLogger.shared.info(
+            "network.token",
+            "token details raw payload",
+            details: "token_id=\(tokenId) | \(rawPayload)"
+        )
+
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = object["result"] as? [String: Any],
+              let policies = result["policies"] else {
+            await AppLogger.shared.warning(
+                "network.token",
+                "token details payload parse skipped",
+                details: "token_id=\(tokenId) | missing result.policies"
+            )
+            return
+        }
+
+        let focused: [String: Any] = [
+            "token_id": tokenId,
+            "policies": policies,
+        ]
+
+        if let focusedData = try? JSONSerialization.data(withJSONObject: focused, options: [.prettyPrinted, .sortedKeys]),
+           let focusedString = String(data: focusedData, encoding: .utf8) {
+            await AppLogger.shared.info(
+                "network.token",
+                "token details focused payload",
+                details: focusedString
+            )
+        }
+        #endif
+    }
+
+    private var shouldLogTokenDetailsPayload: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+            && NSClassFromString("XCTestCase") == nil
+        #else
+        false
+        #endif
     }
 }
 

@@ -4,7 +4,7 @@ import Foundation
 
 nonisolated enum APIError: LocalizedError, Sendable {
     case unauthorized
-    case forbidden
+    case forbidden(errors: [APIErrorDetail] = [])
     case notFound
     case rateLimited(retryAfter: TimeInterval)
     case serverError(statusCode: Int, errors: [APIErrorDetail])
@@ -17,25 +17,28 @@ nonisolated enum APIError: LocalizedError, Sendable {
     var errorDescription: String? {
         switch self {
         case .unauthorized:
-            "API Token 无效或已过期，请重新登录"
-        case .forbidden:
-            "权限不足，请检查 API Token 的权限设置"
+            return "API Token 无效或已过期，请重新登录"
+        case .forbidden(let errors):
+            if let first = errors.first?.message, !first.isEmpty {
+                return "访问被拒绝: \(first)"
+            }
+            return "权限不足，请检查 API Token 的权限设置"
         case .notFound:
-            "请求的资源不存在"
+            return "请求的资源不存在"
         case .rateLimited(let retryAfter):
-            "请求过于频繁，请在 \(Int(retryAfter)) 秒后重试"
+            return "请求过于频繁，请在 \(Int(retryAfter)) 秒后重试"
         case .serverError(let code, let errors):
-            errors.first?.message ?? "服务器错误 (\(code))"
+            return errors.first?.message ?? "服务器错误 (\(code))"
         case .invalidResponse:
-            "服务器返回了无效的响应"
+            return "服务器返回了无效的响应"
         case .decodingFailed(let detail):
-            "数据解析失败: \(detail)"
+            return "数据解析失败: \(detail)"
         case .networkError(let detail):
-            "网络连接失败: \(detail)"
+            return "网络连接失败: \(detail)"
         case .invalidURL:
-            "无效的请求 URL"
+            return "无效的请求 URL"
         case .noToken:
-            "未设置 API Token，请先登录"
+            return "未设置 API Token，请先登录"
         }
     }
 }

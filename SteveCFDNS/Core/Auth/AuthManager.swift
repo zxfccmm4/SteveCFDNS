@@ -31,8 +31,8 @@ final class AuthManager {
         isAuthenticated = currentAccountId != nil && currentAccount != nil
     }
 
-    func addAccount(token: String, label: String) throws {
-        let account = StoredAccount(label: label.isEmpty ? "默认账户" : label)
+    func addAccount(token: String, label: String, allowedZoneIds: [String]? = nil) throws {
+        let account = StoredAccount(label: label.isEmpty ? "默认账户" : label, allowedZoneIds: allowedZoneIds)
         try keychain.saveToken(token, accountId: account.id)
         accounts.append(account)
         currentAccountId = account.id
@@ -48,11 +48,19 @@ final class AuthManager {
 
     func removeAccount(_ accountId: String) {
         keychain.deleteToken(accountId: accountId)
+        WidgetDataSync.clearAccountData(accountId: accountId)
         accounts.removeAll { $0.id == accountId }
         if currentAccountId == accountId {
             currentAccountId = accounts.first?.id
         }
         isAuthenticated = currentAccountId != nil
+        saveAccounts()
+    }
+
+    func updateAccountLabel(_ accountId: String, label: String) {
+        guard let index = accounts.firstIndex(where: { $0.id == accountId }) else { return }
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        accounts[index].label = trimmed.isEmpty ? "默认账户" : trimmed
         saveAccounts()
     }
 
@@ -74,6 +82,7 @@ final class AuthManager {
             keychain.deleteToken(accountId: account.id)
         }
         keychain.deleteToken()
+        WidgetDataSync.clearAllWidgetSnapshots()
         accounts = []
         currentAccountId = nil
         isAuthenticated = false
@@ -81,8 +90,8 @@ final class AuthManager {
         UserDefaults.standard.removeObject(forKey: "currentAccountId")
     }
 
-    func saveToken(_ token: String, label: String? = nil) throws {
-        try addAccount(token: token, label: label ?? "")
+    func saveToken(_ token: String, label: String? = nil, allowedZoneIds: [String]? = nil) throws {
+        try addAccount(token: token, label: label ?? "", allowedZoneIds: allowedZoneIds)
     }
 
     func getToken() throws -> String {

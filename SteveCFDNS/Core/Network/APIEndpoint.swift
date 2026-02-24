@@ -13,6 +13,7 @@ nonisolated enum APIEndpoint: Sendable {
     // MARK: Auth
     case verifyToken
     case getUserProfile
+    case getTokenDetails(tokenId: String)
 
     // MARK: Accounts
     case listAccounts
@@ -47,16 +48,23 @@ nonisolated enum APIEndpoint: Sendable {
     case deletePageRule(zoneId: String, ruleId: String)
 
     case listFirewallRules(zoneId: String)
+    case getSecurityLevel(zoneId: String)
     case listRulesets(zoneId: String)
     case createRuleset(zoneId: String, body: RulesetCreateBody)
-    case getRuleset(zoneId: String, rulesetId: String)
-    case updateRuleset(zoneId: String, rulesetId: String, body: RulesetUpdateBody)
+
     case deleteRuleset(zoneId: String, rulesetId: String)
     case listRulesetRules(zoneId: String, rulesetId: String)
     case createRulesetRule(zoneId: String, rulesetId: String, body: RulesetRuleCreateBody)
     case updateRulesetRule(zoneId: String, rulesetId: String, ruleId: String, body: RulesetRuleUpdateBody)
     case deleteRulesetRule(zoneId: String, rulesetId: String, ruleId: String)
     case listWorkers(accountId: String)
+
+    // MARK: Phase-level Rulesets
+    case getPhaseRuleset(zoneId: String, phase: RulesetPhase)
+    case updatePhaseRuleset(zoneId: String, phase: RulesetPhase, body: PhaseRulesetUpdateBody)
+    case createPhaseRule(zoneId: String, phase: RulesetPhase, body: RulesetRuleCreateBody)
+    case updatePhaseRule(zoneId: String, phase: RulesetPhase, ruleId: String, body: RulesetRuleUpdateBody)
+    case deletePhaseRule(zoneId: String, phase: RulesetPhase, ruleId: String)
 
     case getZoneAnalytics(zoneId: String, since: String? = nil, until: String? = nil)
 
@@ -70,6 +78,8 @@ nonisolated enum APIEndpoint: Sendable {
             "user"
         case .listAccounts:
             "accounts"
+        case .getTokenDetails(let tokenId):
+            "user/tokens/\(tokenId)"
         case .listZones:
             "zones"
         case .getZone(let zoneId):
@@ -108,9 +118,11 @@ nonisolated enum APIEndpoint: Sendable {
             "zones/\(zoneId)/pagerules/\(ruleId)"
         case .listFirewallRules(let zoneId):
             "zones/\(zoneId)/firewall/rules"
+        case .getSecurityLevel(let zoneId):
+            "zones/\(zoneId)/settings/security_level"
         case .listRulesets(let zoneId), .createRuleset(let zoneId, _):
             "zones/\(zoneId)/rulesets"
-        case .getRuleset(let zoneId, let rulesetId), .updateRuleset(let zoneId, let rulesetId, _), .deleteRuleset(let zoneId, let rulesetId):
+        case .deleteRuleset(let zoneId, let rulesetId):
             "zones/\(zoneId)/rulesets/\(rulesetId)"
         case .listRulesetRules(let zoneId, let rulesetId), .createRulesetRule(let zoneId, let rulesetId, _):
             "zones/\(zoneId)/rulesets/\(rulesetId)/rules"
@@ -118,6 +130,12 @@ nonisolated enum APIEndpoint: Sendable {
             "zones/\(zoneId)/rulesets/\(rulesetId)/rules/\(ruleId)"
         case .listWorkers(let accountId):
             "accounts/\(accountId)/workers/scripts"
+        case .getPhaseRuleset(let zoneId, let phase), .updatePhaseRuleset(let zoneId, let phase, _):
+            "zones/\(zoneId)/rulesets/phases/\(phase.rawValue)/entrypoint"
+        case .createPhaseRule(let zoneId, let phase, _):
+            "zones/\(zoneId)/rulesets/phases/\(phase.rawValue)/entrypoint/rules"
+        case .updatePhaseRule(let zoneId, let phase, let ruleId, _), .deletePhaseRule(let zoneId, let phase, let ruleId):
+            "zones/\(zoneId)/rulesets/phases/\(phase.rawValue)/entrypoint/rules/\(ruleId)"
         case .getZoneAnalytics(let zoneId, _, _):
             "zones/\(zoneId)/analytics/dashboard"
         }
@@ -127,24 +145,25 @@ nonisolated enum APIEndpoint: Sendable {
 
     var method: HTTPMethod {
         switch self {
-        case .verifyToken, .getUserProfile, .listAccounts,
+        case .verifyToken, .getUserProfile, .listAccounts, .getTokenDetails,
               .listZones, .getZone,
               .listDNSRecords, .getDNSRecord, .exportDNSRecords,
               .getSSLSetting, .listCertificatePacks,
-              .listPageRules, .listFirewallRules,
-              .listRulesets, .getRuleset, .listRulesetRules,
-              .listWorkers, .getZoneAnalytics:
+              .listPageRules, .listFirewallRules, .getSecurityLevel,
+              .listRulesets, .listRulesetRules,
+              .listWorkers, .getZoneAnalytics,
+              .getPhaseRuleset:
             .GET
         case .createDNSRecord, .purgeAllCache, .createZone, .purgeCacheByURLs, .createPageRule, .importDNSRecords,
-             .createRuleset, .createRulesetRule:
+             .createRuleset, .createRulesetRule, .createPhaseRule:
             .POST
         case .updateSSLSetting:
             .PATCH
-        case .updateDNSRecord, .updateRuleset:
+        case .updateDNSRecord, .updatePhaseRuleset:
             .PUT
-        case .patchDNSRecord, .updatePageRule, .updateRulesetRule:
+        case .patchDNSRecord, .updatePageRule, .updateRulesetRule, .updatePhaseRule:
             .PATCH
-        case .deleteZone, .deleteDNSRecord, .deletePageRule, .deleteRuleset, .deleteRulesetRule:
+        case .deleteZone, .deleteDNSRecord, .deletePageRule, .deleteRuleset, .deleteRulesetRule, .deletePhaseRule:
             .DELETE
         }
     }
@@ -172,6 +191,8 @@ nonisolated enum APIEndpoint: Sendable {
             if let since { items.append(URLQueryItem(name: "since", value: since)) }
             if let until { items.append(URLQueryItem(name: "until", value: until)) }
             return items.isEmpty ? nil : items
+        case .getTokenDetails:
+            return nil
         default:
             return nil
         }
@@ -199,11 +220,15 @@ nonisolated enum APIEndpoint: Sendable {
             body
         case .createRuleset(_, let body):
             body
-        case .updateRuleset(_, _, let body):
-            body
         case .createRulesetRule(_, _, let body):
             body
         case .updateRulesetRule(_, _, _, let body):
+            body
+        case .updatePhaseRuleset(_, _, let body):
+            body
+        case .createPhaseRule(_, _, let body):
+            body
+        case .updatePhaseRule(_, _, _, let body):
             body
         default:
             nil

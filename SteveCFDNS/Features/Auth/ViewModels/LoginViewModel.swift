@@ -36,8 +36,29 @@ final class LoginViewModel {
                 return
             }
 
+            // Try to fetch token details for zone restrictions
+            var allowedZoneIds: [String]? = nil
+            do {
+                let detailsResponse: APIResponse<TokenDetails> = try await apiClient.request(
+                    .getTokenDetails(tokenId: response.result.id)
+                )
+                let zonePrefix = "com.cloudflare.api.account.zone."
+                var zoneIds: [String] = []
+                for policy in detailsResponse.result.policies ?? [] {
+                    for key in (policy.resources ?? [:]).keys {
+                        if key.hasPrefix(zonePrefix) {
+                            let zoneId = String(key.dropFirst(zonePrefix.count))
+                            if zoneId != "*" { zoneIds.append(zoneId) }
+                        }
+                    }
+                }
+                if !zoneIds.isEmpty { allowedZoneIds = zoneIds }
+            } catch {
+                // Graceful fallback - token may not have API Tokens Read permission
+            }
+
             let label = labelInput.trimmingCharacters(in: .whitespacesAndNewlines)
-            try authManager.saveToken(token, label: label.isEmpty ? nil : label)
+            try authManager.saveToken(token, label: label.isEmpty ? nil : label, allowedZoneIds: allowedZoneIds)
             isLoading = false
             HapticFeedback.success()
         } catch {
