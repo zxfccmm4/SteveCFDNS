@@ -109,7 +109,7 @@ final class DNSRecordListViewModel {
                 throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: L10n.dnsImportAccessDenied])
             }
             defer { url.stopAccessingSecurityScopedResource() }
-            let data = try Data(contentsOf: url)
+            let data = try await readFileData(from: url)
             let fileName = url.lastPathComponent
             try await repository.importRecords(fileData: data, fileName: fileName)
             showImportSuccess = true
@@ -122,5 +122,11 @@ final class DNSRecordListViewModel {
             showDeleteError = true
         }
         isImporting = false
+    }
+
+    private func readFileData(from url: URL) async throws -> Data {
+        try await Task.detached(priority: .userInitiated) {
+            try Data(contentsOf: url)
+        }.value
     }
 }

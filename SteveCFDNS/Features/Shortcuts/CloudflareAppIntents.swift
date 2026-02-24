@@ -3,17 +3,26 @@ import Foundation
 
 private enum ShortcutIntentError: LocalizedError {
     case missingToken
+    case proRequired
 
     var errorDescription: String? {
         switch self {
         case .missingToken:
             return String(localized: "shortcuts.missingToken", defaultValue: "未找到可用的 API Token，请先在 App 内登录账户")
+        case .proRequired:
+            return String(localized: "shortcuts.proRequired", defaultValue: "Siri 快捷指令需要 Pro 订阅，请先在 App 内订阅")
         }
     }
 }
 
 private struct ShortcutClientFactory {
+    private static let appGroupID = "group.me.surgeee.SteveCFDNS.shared"
+
     static func makeAuthenticatedClient() async throws -> CloudflareAPIClient {
+        let defaults = UserDefaults(suiteName: appGroupID)
+        guard defaults?.bool(forKey: "isPro") == true else {
+            throw ShortcutIntentError.proRequired
+        }
         let authManager = AuthManager()
         guard let token = authManager.getTokenSync(), !token.isEmpty else {
             throw ShortcutIntentError.missingToken

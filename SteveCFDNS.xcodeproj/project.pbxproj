@@ -47,9 +47,30 @@
 		6B1A00012F3C6A9C0054E9B1 /* SteveCFDNSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SteveCFDNSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		3D65CD8B2F3D705A0054E9B1 /* Exceptions for "SteveCFDNS" folder in "SteveCFDNSWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+			);
+			target = 5A1A00082F3C6A9C0054E9B1 /* SteveCFDNSWidget */;
+		};
+		3D65CD8C2F3D705A0054E9B1 /* Exceptions for "SteveCFDNS" folder in "SteveCFDNSTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+			);
+			target = 6B1A00082F3C6A9C0054E9B1 /* SteveCFDNSTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		3D65C9DF2F3C6A9C0054E9B1 /* SteveCFDNS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				3D65CD8B2F3D705A0054E9B1 /* Exceptions for "SteveCFDNS" folder in "SteveCFDNSWidget" target */,
+				3D65CD8C2F3D705A0054E9B1 /* Exceptions for "SteveCFDNS" folder in "SteveCFDNSTests" target */,
+			);
 			path = SteveCFDNS;
 			sourceTree = "<group>";
 		};
@@ -208,10 +229,13 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"zh-Hans",
 				Base,
 			);
 			mainGroup = 3D65C9D42F3C6A9B0054E9B1;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3D65C9DE2F3C6A9C0054E9B1 /* Products */;
 			projectDirPath = "";
@@ -558,7 +582,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = SR789MN52U;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17;
+				IPHONEOS_DEPLOYMENT_TARGET = 18;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -583,7 +607,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = SR789MN52U;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17;
+				IPHONEOS_DEPLOYMENT_TARGET = 18;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

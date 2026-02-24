@@ -6,6 +6,7 @@ struct MainTabView: View {
 
     @Environment(AuthManager.self) private var authManager
     @Environment(\.apiClient) private var apiClient
+    @Environment(\.scenePhase) private var scenePhase
     @State private var zoneRepository: ZoneRepository?
     @State private var previousAccountId: String?
 
@@ -39,10 +40,12 @@ struct MainTabView: View {
                 zoneRepository = ZoneRepository(
                     apiClient: apiClient,
                     cacheManager: .shared,
-                    cacheScopeKey: authManager.currentAccountId
+                    cacheScopeKey: authManager.currentAccountId,
+                    allowedZoneIds: authManager.currentAccount?.allowedZoneIds
                 )
                 previousAccountId = authManager.currentAccountId
             }
+            triggerWidgetRefreshIfNeeded()
         }
         .onChange(of: authManager.currentAccountId) { _, newId in
             guard let newId, newId != previousAccountId else { return }
@@ -50,9 +53,30 @@ struct MainTabView: View {
             if let token = authManager.currentToken() {
                 Task {
                     await apiClient.setToken(token)
+                    let allowedIds = authManager.accounts.first { $0.id == newId }?.allowedZoneIds
+                    zoneRepository?.updateScope(newId, allowedZoneIds: allowedIds)
                     await zoneRepository?.refresh()
                 }
             }
+            triggerWidgetRefreshIfNeeded()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            triggerWidgetRefreshIfNeeded()
+        }
+    }
+
+    private func triggerWidgetRefreshIfNeeded() {
+        let accounts = authManager.accounts.compactMap { account -> WidgetRefreshAccount? in
+            guard let token = authManager.keychain.getToken(accountId: account.id),
+                  !token.isEmpty else {
+                return nil
+            }
+            return WidgetRefreshAccount(id: account.id, label: account.label, token: token)
+        }
+
+        Task {
+            await WidgetRefreshCoordinator.shared.refreshAllAccountsIfNeeded(accounts: accounts)
         }
     }
 }

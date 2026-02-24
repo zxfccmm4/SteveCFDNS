@@ -1,6 +1,6 @@
 import Foundation
 
-enum L10n {
+nonisolated enum L10n {
     static var error: String {
         String(localized: "common.error", defaultValue: "错误")
     }
@@ -103,6 +103,14 @@ enum L10n {
 
     static var settingsTwoFactor: String {
         String(localized: "settings.twoFactor", defaultValue: "双因素认证")
+    }
+
+    static var settingsStatusEnabled: String {
+        String(localized: "settings.status.enabled", defaultValue: "已启用")
+    }
+
+    static var settingsStatusDisabled: String {
+        String(localized: "settings.status.disabled", defaultValue: "未启用")
     }
 
     static var settingsTokenInfo: String {
@@ -252,7 +260,7 @@ enum L10n {
     }
 
     static var permissionCheckFooter: String {
-        String(localized: "permission.check.footer", defaultValue: "将检测 Zone、Account、DNS、SSL、防火墙、Workers、Analytics 等读取能力")
+        String(localized: "permission.check.footer", defaultValue: "将检测 Zone、Account、DNS、SSL、防火墙、Rulesets、Workers、Analytics 等能力")
     }
 
     static func permissionSuggested(_ permission: String) -> String {
@@ -269,6 +277,123 @@ enum L10n {
         return String(format: format, locale: .current, lines)
     }
 
+    static func permissionTokenTemplate(_ lines: String) -> String {
+        let format = String(
+            localized: "permission.guidance.tokenTemplate",
+            defaultValue: "最小 Token 模板（可复制到 Cloudflare Token 配置备注）：\n\nPermissions:\n%@\n\nAccount Resources:\n- Include: 你的账号（如需 Workers/Snippets）\n\nZone Resources:\n- Include: 目标 Zone\n\nClient IP Address Filtering:\n- Optional"
+        )
+        return String(format: format, locale: .current, lines)
+    }
+
+    static func permissionHumanReadableHeader(_ lines: String) -> String {
+        let format = String(
+            localized: "permission.guidance.humanReadable",
+            defaultValue: "人类可读清单:\n\n%@"
+        )
+        return String(format: format, locale: .current, lines)
+    }
+
+    static func permissionMachineTemplate(_ json: String) -> String {
+        let format = String(
+            localized: "permission.guidance.machineTemplate",
+            defaultValue: "机器可读 JSON:\n\n%@"
+        )
+        return String(format: format, locale: .current, json)
+    }
+
+    static func permissionTemplateLink(_ encoded: String, accountId: String, zoneId: String) -> String {
+        let format = String(
+            localized: "permission.guidance.templateLink",
+            defaultValue: "模板链接:\nhttps://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%@&accountId=%@&zoneId=%@"
+        )
+        return String(format: format, locale: .current, encoded, accountId, zoneId)
+    }
+
+    static var permissionCopyHumanReadable: String {
+        String(localized: "permission.copy.humanReadable", defaultValue: "复制人类可读")
+    }
+
+    static var permissionCopyMachineReadable: String {
+        String(localized: "permission.copy.machineReadable", defaultValue: "复制机器 JSON")
+    }
+
+    static var permissionGroupPhase: String {
+        String(localized: "permission.group.phase", defaultValue: "Phase 能力")
+    }
+
+    static var permissionGroupRulesets: String {
+        String(localized: "permission.group.rulesets", defaultValue: "Rulesets 能力")
+    }
+
+    static var permissionGroupZone: String {
+        String(localized: "permission.group.zone", defaultValue: "Zone 能力")
+    }
+
+    static var permissionGroupAccount: String {
+        String(localized: "permission.group.account", defaultValue: "Account 能力")
+    }
+
+    static var permissionStatusDenied: String {
+        String(localized: "permission.status.denied", defaultValue: "缺失")
+    }
+    static var permissionStatusSkipped: String {
+        String(localized: "permission.status.skipped", defaultValue: "跳过")
+    }
+    static var permissionStatusFailed: String {
+        String(localized: "permission.status.failed", defaultValue: "失败")
+    }
+    static var permissionStatusUnverified: String {
+        String(localized: "permission.status.unverified", defaultValue: "未校验")
+    }
+
+    static func permissionGuidanceNeedsVerification(_ count: Int) -> String {
+        let format = String(
+            localized: "permission.guidance.needsVerification",
+            defaultValue: "有 %d 项权限未完成强校验。建议在 Token 中补充「User - API Tokens - Read」权限以解锁完整校验，修改后重新检测即可。"
+        )
+        return String(format: format, locale: .current, count)
+    }
+
+
+    static func permissionSectionUnverifiedHint(_ count: Int) -> String {
+        let format = String(
+            localized: "permission.section.unverifiedHint",
+            defaultValue: "有 %d 项未完成强校验"
+        )
+        return String(format: format, locale: .current, count)
+    }
+
+    static var permissionSnapshotNoChange: String {
+        String(localized: "permission.snapshot.noChange", defaultValue: "与上次检测相比无变化")
+    }
+
+    static func permissionSnapshotNewIssues(_ count: Int) -> String {
+        let format = String(localized: "permission.snapshot.newIssues", defaultValue: "新增问题 %d")
+        return String(format: format, locale: .current, count)
+    }
+
+    static func permissionSnapshotResolvedIssues(_ count: Int) -> String {
+        let format = String(localized: "permission.snapshot.resolvedIssues", defaultValue: "已解决 %d")
+        return String(format: format, locale: .current, count)
+    }
+
+    static func permissionGroupMinimal(_ lines: String) -> String {
+        let format = String(localized: "permission.group.minimal", defaultValue: "该组最小权限:\n%@")
+        return String(format: format, locale: .current, lines)
+    }
+
+    static var settingsTokenHoldToReveal: String {
+        String(localized: "settings.token.holdToReveal", defaultValue: "长按 0.8 秒显示完整 Token（3 秒后自动隐藏）")
+    }
+
+    static var settingsZoneFilterToggleTitle: String {
+        String(localized: "settings.zoneFilter.toggle.title", defaultValue: "按 DNS 可管理性过滤 Zone")
+    }
+
+    static var settingsZoneFilterToggleSubtitle: String {
+        String(localized: "settings.zoneFilter.toggle.subtitle", defaultValue: "开启后仅显示可通过 DNS 探测的 Zone（权限更严格）")
+    }
+
     static var retry: String { String(localized: "common.retry", defaultValue: "重试") }
     static var add: String { String(localized: "common.add", defaultValue: "添加") }
     static var delete: String { String(localized: "common.delete", defaultValue: "删除") }
@@ -276,6 +401,7 @@ enum L10n {
     static var save: String { String(localized: "common.save", defaultValue: "保存") }
     static var more: String { String(localized: "common.more", defaultValue: "更多") }
     static var loadFailed: String { String(localized: "common.loadFailed", defaultValue: "加载失败") }
+    static var loading: String { String(localized: "common.loading", defaultValue: "加载中…") }
 
     static var loginTitle: String { String(localized: "login.title", defaultValue: "登录") }
     static var loginSubtitle: String { String(localized: "login.subtitle", defaultValue: "使用 Cloudflare API Token 登录") }
@@ -288,6 +414,19 @@ enum L10n {
     static var loginHelpTitle: String { String(localized: "login.help.title", defaultValue: "如何获取 API Token？") }
     static var loginHelpStep: String { String(localized: "login.help.step", defaultValue: "登录 Cloudflare Dashboard → My Profile → API Tokens → Create Token") }
     static var loginRecommendedPermission: String { String(localized: "login.help.permission", defaultValue: "建议权限: Zone:Read, DNS:Edit") }
+    static var loginPermissionSectionTitle: String { String(localized: "login.permission.section.title", defaultValue: "最小必需权限") }
+    static var loginPermissionSectionFooter: String { String(localized: "login.permission.section.footer", defaultValue: "在 Cloudflare 创建 API Token 时，请至少授予以上权限以确保 App 核心功能正常工作。") }
+    static var loginPermissionOptionalTitle: String { String(localized: "login.permission.optional.title", defaultValue: "推荐权限（可选）") }
+    static var loginPermissionOptionalFooter: String { String(localized: "login.permission.optional.footer", defaultValue: "授予以上权限可解锁更多功能，但非必需。") }
+    static var loginPermissionCore: String { String(localized: "login.permission.core", defaultValue: "核心") }
+    static var loginPermissionOptional: String { String(localized: "login.permission.optional", defaultValue: "可选") }
+    static var loginCreateTokenButton: String { String(localized: "login.createToken.button", defaultValue: "前往创建 Token") }
+    static var loginStepSectionTitle: String { String(localized: "login.step.section.title", defaultValue: "获取 Token 步骤") }
+    static var loginStep1: String { String(localized: "login.step.1", defaultValue: "登录 Cloudflare Dashboard") }
+    static var loginStep2: String { String(localized: "login.step.2", defaultValue: "进入 My Profile → API Tokens") }
+    static var loginStep3: String { String(localized: "login.step.3", defaultValue: "点击 Create Token") }
+    static var loginStep4: String { String(localized: "login.step.4", defaultValue: "选择 Custom Token 模板") }
+    static var loginStep5: String { String(localized: "login.step.5", defaultValue: "按下方建议配置权限") }
 
     static var zoneSearchPrompt: String { String(localized: "zone.search.prompt", defaultValue: "搜索域名") }
     static var zoneEmpty: String { String(localized: "zone.empty", defaultValue: "暂无域名") }
@@ -338,12 +477,7 @@ enum L10n {
     static var zoneSSLDesc: String { String(localized: "zone.management.ssl.desc", defaultValue: "配置加密模式") }
     static var zoneAnalyticsTitle: String { String(localized: "zone.management.analytics", defaultValue: "流量统计") }
     static var zoneAnalyticsDesc: String { String(localized: "zone.management.analytics.desc", defaultValue: "查看请求与带宽趋势") }
-    static var zonePageRulesDesc: String { String(localized: "zone.management.pagerules.desc", defaultValue: "URL 匹配与转发规则") }
-    static var zoneFirewallTitle: String { String(localized: "zone.management.firewall", defaultValue: "防火墙规则") }
-    static var zoneFirewallDesc: String { String(localized: "zone.management.firewall.desc", defaultValue: "查看安全防护规则") }
     static var zoneWorkersDesc: String { String(localized: "zone.management.workers.desc", defaultValue: "查看账户下的 Worker 脚本") }
-    static var zoneRulesetsTitle: String { String(localized: "zone.management.rulesets", defaultValue: "Rulesets") }
-    static var zoneRulesetsDesc: String { String(localized: "zone.management.rulesets.desc", defaultValue: "管理规则集与规则表达式") }
 
     static var dnsTitle: String { String(localized: "dns.title", defaultValue: "DNS 记录") }
     static var dnsSubtitle: String { String(localized: "dns.subtitle", defaultValue: "管理域名解析记录") }
@@ -410,6 +544,12 @@ enum L10n {
         return String(format: format, locale: .current, mode)
     }
     static var sslNoCertificatePacks: String { String(localized: "ssl.empty.certificatePacks", defaultValue: "暂无证书包") }
+    static var sslPermissionDeniedHint: String {
+        String(
+            localized: "ssl.permission.denied.hint",
+            defaultValue: "当前 API Token 无法读取 SSL 设置，请在 Cloudflare 中为该 Zone 添加 \"Zone - Zone Settings - Read\" 权限。若证书包列表为空，还需补充 \"Zone - SSL and Certificates - Read\"。"
+        )
+    }
     static func sslCA(_ ca: String) -> String {
         let format = String(localized: "ssl.ca", defaultValue: "CA: %@")
         return String(format: format, locale: .current, ca)
@@ -420,21 +560,6 @@ enum L10n {
     }
     static var sslCertificatePacks: String { String(localized: "ssl.certificatePacks", defaultValue: "证书包") }
     static var sslCertificatePacksFooter: String { String(localized: "ssl.certificatePacks.footer", defaultValue: "Cloudflare 管理的 SSL 证书") }
-
-    static var firewallTitle: String { String(localized: "firewall.title", defaultValue: "防火墙规则") }
-    static var firewallNoDescription: String { String(localized: "firewall.noDescription", defaultValue: "无描述") }
-    static func firewallPriority(_ value: Int) -> String {
-        let format = String(localized: "firewall.priority", defaultValue: "优先级: %lld")
-        return String(format: format, locale: .current, value)
-    }
-    static var firewallPaused: String { String(localized: "firewall.paused", defaultValue: "已暂停") }
-    static var firewallRunning: String { String(localized: "firewall.running", defaultValue: "运行中") }
-    static var firewallEmpty: String { String(localized: "firewall.empty", defaultValue: "暂无防火墙规则") }
-    static var firewallEmptyHint: String { String(localized: "firewall.empty.hint", defaultValue: "当前 Zone 没有配置防火墙规则") }
-    static func firewallA11y(_ desc: String, _ action: String, _ status: String) -> String {
-        let format = String(localized: "firewall.a11y", defaultValue: "%@, 动作: %@, %@")
-        return String(format: format, locale: .current, desc, action, status)
-    }
 
     static var workersTitle: String { String(localized: "workers.title", defaultValue: "Workers") }
     static func workersCreated(_ text: String) -> String {
@@ -509,32 +634,374 @@ enum L10n {
     static var pageRulesSecurityHigh: String { String(localized: "pagerules.security.high", defaultValue: "High") }
     static var pageRulesSecurityUnderAttack: String { String(localized: "pagerules.security.underAttack", defaultValue: "Under Attack") }
 
-    static var rulesetsTitle: String { String(localized: "rulesets.title", defaultValue: "Rulesets") }
-    static var rulesetsEmpty: String { String(localized: "rulesets.empty", defaultValue: "暂无 Ruleset") }
+    static var rulesetsTitle: String { String(localized: "rulesets.title", defaultValue: "规则集") }
+    static var rulesetsOverviewTitle: String { String(localized: "rulesets.overview.title", defaultValue: "规则集执行流") }
+    static var rulesetsOverviewHint: String { String(localized: "rulesets.overview.hint", defaultValue: "规则集按请求阶段执行。按阶段分组可以让策略更清晰、可维护。") }
+    static var rulesetsExecutionOrderTitle: String { String(localized: "rulesets.executionOrder.title", defaultValue: "执行顺序") }
+    static var rulesetsExecutionOrderHint: String { String(localized: "rulesets.executionOrder.hint", defaultValue: "Cloudflare Rules 按固定顺序执行。选择阶段与动作时，请结合该顺序理解生效时机。") }
+    static func rulesetsExecutionOrderNumber(_ number: Int) -> String {
+        let format = String(localized: "rulesets.executionOrder.number", defaultValue: "顺序 %lld")
+        return String(format: format, locale: .current, number)
+    }
+    static var rulesetsExecutionOrderSingleRedirects: String { String(localized: "rulesets.executionOrder.singleRedirects", defaultValue: "单项重定向") }
+    static var rulesetsExecutionOrderSingleRedirectsHint: String { String(localized: "rulesets.executionOrder.singleRedirects.hint", defaultValue: "用于简单请求重定向，最先执行。") }
+    static var rulesetsExecutionOrderURLRewriteRules: String { String(localized: "rulesets.executionOrder.urlRewriteRules", defaultValue: "URL 改写规则") }
+    static var rulesetsExecutionOrderURLRewriteRulesHint: String { String(localized: "rulesets.executionOrder.urlRewriteRules.hint", defaultValue: "在后续策略阶段前重写 URL 组件。") }
+    static var rulesetsExecutionOrderConfigurationRules: String { String(localized: "rulesets.executionOrder.configurationRules", defaultValue: "配置规则") }
+    static var rulesetsExecutionOrderConfigurationRulesHint: String { String(localized: "rulesets.executionOrder.configurationRules.hint", defaultValue: "在源站路由前应用 Zone 配置决策。") }
+    static var rulesetsExecutionOrderOriginRules: String { String(localized: "rulesets.executionOrder.originRules", defaultValue: "源站规则") }
+    static var rulesetsExecutionOrderOriginRulesHint: String { String(localized: "rulesets.executionOrder.originRules.hint", defaultValue: "将命中流量路由到指定源站主机、端口或 SNI 设置。") }
+    static var rulesetsExecutionOrderBulkRedirects: String { String(localized: "rulesets.executionOrder.bulkRedirects", defaultValue: "批量重定向") }
+    static var rulesetsExecutionOrderBulkRedirectsHint: String { String(localized: "rulesets.executionOrder.bulkRedirects.hint", defaultValue: "在源站路由决策后评估批量重定向列表。") }
+    static var rulesetsExecutionOrderManagedTransforms: String { String(localized: "rulesets.executionOrder.managedTransforms", defaultValue: "托管转换") }
+    static var rulesetsExecutionOrderManagedTransformsHint: String { String(localized: "rulesets.executionOrder.managedTransforms.hint", defaultValue: "应用 Cloudflare 托管的请求转换。") }
+    static var rulesetsExecutionOrderRequestHeaderTransformRules: String { String(localized: "rulesets.executionOrder.requestHeaderTransformRules", defaultValue: "请求头转换规则") }
+    static var rulesetsExecutionOrderRequestHeaderTransformRulesHint: String { String(localized: "rulesets.executionOrder.requestHeaderTransformRules.hint", defaultValue: "在缓存与 Snippets 处理前调整请求头。") }
+    static var rulesetsExecutionOrderCacheRules: String { String(localized: "rulesets.executionOrder.cacheRules", defaultValue: "缓存规则") }
+    static var rulesetsExecutionOrderCacheRulesHint: String { String(localized: "rulesets.executionOrder.cacheRules.hint", defaultValue: "在请求改写后确定缓存行为。") }
+    static var rulesetsExecutionOrderSnippets: String { String(localized: "rulesets.executionOrder.snippets", defaultValue: "代码片段") }
+    static var rulesetsExecutionOrderSnippetsHint: String { String(localized: "rulesets.executionOrder.snippets.hint", defaultValue: "在请求流程后段执行 Snippet 逻辑。") }
+    static var rulesetsExecutionOrderCloudConnector: String { String(localized: "rulesets.executionOrder.cloudConnector", defaultValue: "云连接器") }
+    static var rulesetsExecutionOrderCloudConnectorHint: String { String(localized: "rulesets.executionOrder.cloudConnector.hint", defaultValue: "在后段阶段将请求连接到云服务提供方。") }
+
+    static var rulesetsExecutionOrderLateTransformHint: String { String(localized: "rulesets.executionOrder.lateTransform.hint", defaultValue: "后置转换阶段在更早的请求改写阶段之后执行。") }
+    static func rulesetsOverviewCount(_ count: Int) -> String {
+        let format = String(localized: "rulesets.overview.count", defaultValue: "%lld 个规则集")
+        return String(format: format, locale: .current, count)
+    }
+    static var rulesetsEmpty: String { String(localized: "rulesets.empty", defaultValue: "暂无规则集") }
     static var rulesetsEmptyHint: String { String(localized: "rulesets.empty.hint", defaultValue: "点击右上角添加规则集") }
     static func rulesetsRuleCount(_ count: Int) -> String {
         let format = String(localized: "rulesets.ruleCount", defaultValue: "规则数: %lld")
         return String(format: format, locale: .current, count)
     }
-    static var rulesetsCreateTitle: String { String(localized: "rulesets.create.title", defaultValue: "创建 Ruleset") }
+    static func rulesetsPhaseCount(_ count: Int) -> String {
+        let format = String(localized: "rulesets.phase.count", defaultValue: "%lld 条规则")
+        return String(format: format, locale: .current, count)
+    }
+    static var rulesetsCreateTitle: String { String(localized: "rulesets.create.title", defaultValue: "创建规则集") }
+    static var rulesetsCreateMenuCustom: String { String(localized: "rulesets.create.menu.custom", defaultValue: "创建自定义规则集") }
+    static var rulesetsCreateMenuOrigin: String { String(localized: "rulesets.create.menu.origin", defaultValue: "创建源站规则") }
+    static var rulesetsCreateMenuTransform: String { String(localized: "rulesets.create.menu.transform", defaultValue: "创建转换规则") }
+
+    static var rulesetsCreateSectionTemplate: String { String(localized: "rulesets.create.section.template", defaultValue: "模板") }
+    static var rulesetsCreateTemplate: String { String(localized: "rulesets.create.template", defaultValue: "规则模板") }
+    static var rulesetsCreateTemplateCustomHint: String { String(localized: "rulesets.create.template.custom.hint", defaultValue: "从空白模板创建，手动选择阶段与规则语义。") }
+    static var rulesetsCreateTemplateOriginHint: String { String(localized: "rulesets.create.template.origin.hint", defaultValue: "用于源站路由规则，快速进入源站规则工作流。") }
+    static var rulesetsCreateTemplateTransformHint: String { String(localized: "rulesets.create.template.transform.hint", defaultValue: "用于请求改写与头部处理规则。") }
+
+    static var rulesetsPresetNameOrigin: String { String(localized: "rulesets.create.presetName.origin", defaultValue: "源站规则 - 默认") }
+    static var rulesetsPresetNameTransform: String { String(localized: "rulesets.create.presetName.transform", defaultValue: "转换规则 - 默认") }
+
     static var rulesetsCreateSectionBasic: String { String(localized: "rulesets.create.section.basic", defaultValue: "基本信息") }
     static var rulesetsName: String { String(localized: "rulesets.name", defaultValue: "名称") }
     static var rulesetsDescription: String { String(localized: "rulesets.description", defaultValue: "描述") }
     static var rulesetsDescriptionPlaceholder: String { String(localized: "rulesets.description.placeholder", defaultValue: "可选描述") }
     static var rulesetsKind: String { String(localized: "rulesets.kind", defaultValue: "类型") }
     static var rulesetsPhase: String { String(localized: "rulesets.phase", defaultValue: "阶段") }
+    static var rulesetsPhaseFirewallCustom: String { String(localized: "rulesets.phase.firewallCustom", defaultValue: "自定义防火墙") }
+    static var rulesetsPhaseOrigin: String { String(localized: "rulesets.phase.origin", defaultValue: "源站规则") }
+    static var rulesetsPhaseTransform: String { String(localized: "rulesets.phase.transform", defaultValue: "转换") }
+    static var rulesetsPhaseLateTransform: String { String(localized: "rulesets.phase.lateTransform", defaultValue: "后置转换") }
+    static var rulesetsPhaseFirewallCustomHint: String { String(localized: "rulesets.phase.firewallCustom.hint", defaultValue: "检查请求并应用拦截、质询、记录等动作。") }
+    static var rulesetsPhaseOriginHint: String { String(localized: "rulesets.phase.origin.hint", defaultValue: "覆盖源站路由细节，例如主机头、SNI 或目标端口。") }
+    static var rulesetsPhaseTransformHint: String { String(localized: "rulesets.phase.transform.hint", defaultValue: "在源站处理前改写请求组成部分。") }
+    static var rulesetsPhaseLateTransformHint: String { String(localized: "rulesets.phase.lateTransform.hint", defaultValue: "在请求链路更后阶段应用最终改写。") }
+    static var rulesetsPhaseGenericHint: String { String(localized: "rulesets.phase.generic.hint", defaultValue: "在特定请求阶段生效。") }
+    static var rulesetsContextTitle: String { String(localized: "rulesets.context.title", defaultValue: "执行上下文") }
     static var rulesetsInfoSection: String { String(localized: "rulesets.section.info", defaultValue: "规则集信息") }
     static var rulesetsRulesSection: String { String(localized: "rulesets.section.rules", defaultValue: "规则") }
     static var rulesetsRulesEmpty: String { String(localized: "rulesets.rules.empty", defaultValue: "暂无规则") }
     static var rulesetsRulesEmptyHint: String { String(localized: "rulesets.rules.empty.hint", defaultValue: "点击右上角添加规则") }
+    static var rulesetsPhaseUnavailable: String { String(localized: "rulesets.phase.unavailable", defaultValue: "当前阶段不可用") }
+    static var rulesetsPhaseUnavailableHint: String { String(localized: "rulesets.phase.unavailable.hint", defaultValue: "当前账户或套餐暂不支持该规则阶段。") }
     static var rulesetsRuleCreateTitle: String { String(localized: "rulesets.rule.create.title", defaultValue: "添加规则") }
     static var rulesetsRuleEditTitle: String { String(localized: "rulesets.rule.edit.title", defaultValue: "编辑规则") }
     static var rulesetsRuleSection: String { String(localized: "rulesets.rule.section", defaultValue: "规则配置") }
     static var rulesetsAction: String { String(localized: "rulesets.rule.action", defaultValue: "动作") }
+    static var rulesetsActionBlock: String { String(localized: "rulesets.action.block", defaultValue: "拦截") }
+    static var rulesetsActionChallenge: String { String(localized: "rulesets.action.challenge", defaultValue: "质询") }
+    static var rulesetsActionJSChallenge: String { String(localized: "rulesets.action.jsChallenge", defaultValue: "JS 质询") }
+    static var rulesetsActionManagedChallenge: String { String(localized: "rulesets.action.managedChallenge", defaultValue: "托管质询") }
+    static var rulesetsActionLog: String { String(localized: "rulesets.action.log", defaultValue: "记录") }
+    static var rulesetsActionSkip: String { String(localized: "rulesets.action.skip", defaultValue: "跳过") }
+    static var rulesetsActionRoute: String { String(localized: "rulesets.action.route", defaultValue: "路由") }
+    static var rulesetsActionRewrite: String { String(localized: "rulesets.action.rewrite", defaultValue: "改写") }
+    static var rulesetsActionRedirect: String { String(localized: "rulesets.action.redirect", defaultValue: "重定向") }
+    static var rulesetsActionSetConfig: String { String(localized: "rulesets.action.setConfig", defaultValue: "设置配置项") }
+    static var rulesetsActionSetCacheSettings: String { String(localized: "rulesets.action.setCacheSettings", defaultValue: "设置缓存参数") }
+    static var rulesetsActionCompressResponse: String { String(localized: "rulesets.action.compressResponse", defaultValue: "压缩响应") }
+    static var rulesetsActionServeError: String { String(localized: "rulesets.action.serveError", defaultValue: "返回错误页") }
+    static var rulesetsActionExecute: String { String(localized: "rulesets.action.execute", defaultValue: "执行") }
+    static var rulesetsActionBlockHint: String { String(localized: "rulesets.action.block.hint", defaultValue: "立即拦截命中请求。") }
+    static var rulesetsActionChallengeHint: String { String(localized: "rulesets.action.challenge.hint", defaultValue: "对命中请求要求访客完成质询验证。") }
+    static var rulesetsActionLogHint: String { String(localized: "rulesets.action.log.hint", defaultValue: "仅记录命中请求，不阻断流量。") }
+    static var rulesetsActionSkipHint: String { String(localized: "rulesets.action.skip.hint", defaultValue: "对命中请求跳过指定产品。") }
+    static var rulesetsActionRouteHint: String { String(localized: "rulesets.action.route.hint", defaultValue: "将命中请求路由到指定源站。") }
+    static var rulesetsActionRewriteHint: String { String(localized: "rulesets.action.rewrite.hint", defaultValue: "改写命中流量的请求地址或请求头。") }
+    static var rulesetsActionRedirectHint: String { String(localized: "rulesets.action.redirect.hint", defaultValue: "将命中请求重定向到其他链接。") }
+    static var rulesetsActionConfigHint: String { String(localized: "rulesets.action.config.hint", defaultValue: "覆盖命中请求的 Cloudflare 设置。") }
+    static var rulesetsActionCacheHint: String { String(localized: "rulesets.action.cache.hint", defaultValue: "自定义命中请求的缓存行为。") }
+    static var rulesetsActionCompressHint: String { String(localized: "rulesets.action.compress.hint", defaultValue: "定义命中响应的压缩算法。") }
+    static var rulesetsActionServeErrorHint: String { String(localized: "rulesets.action.serveError.hint", defaultValue: "为命中请求返回自定义错误页。") }
+    static var rulesetsActionGenericHint: String { String(localized: "rulesets.action.generic.hint", defaultValue: "当表达式命中时执行对应动作。") }
+    static var rulesetsActionRedirectTitle: String { String(localized: "rulesets.action.redirect.title", defaultValue: "链接重定向") }
+    static var rulesetsActionRedirectPlaceholder: String { String(localized: "rulesets.action.redirect.placeholder", defaultValue: "配置重定向目标链接、状态码与查询字符串行为。") }
+    static var rulesetsActionServeErrorTitle: String { String(localized: "rulesets.action.serveError.title", defaultValue: "自定义错误响应") }
+    static var rulesetsActionServeErrorPlaceholder: String { String(localized: "rulesets.action.serveError.placeholder", defaultValue: "配置错误页内容、内容类型与状态码。") }
+    static var rulesetsActionCompressTitle: String { String(localized: "rulesets.action.compress.title", defaultValue: "压缩") }
+    static var rulesetsActionCompressPlaceholder: String { String(localized: "rulesets.action.compress.placeholder", defaultValue: "为命中响应选择压缩算法。") }
+    static var rulesetsActionConfigTitle: String { String(localized: "rulesets.action.config.title", defaultValue: "配置覆盖") }
+    static var rulesetsActionConfigPlaceholder: String { String(localized: "rulesets.action.config.placeholder", defaultValue: "覆盖 SSL、安全级别等 Cloudflare 设置。") }
+    static var rulesetsActionCacheTitle: String { String(localized: "rulesets.action.cache.title", defaultValue: "缓存设置") }
+    static var rulesetsActionCachePlaceholder: String { String(localized: "rulesets.action.cache.placeholder", defaultValue: "配置边缘 TTL、浏览器缓存 TTL 与缓存资格。") }
+    static var rulesetsActionParameters: String { String(localized: "rulesets.actionParameters", defaultValue: "动作参数") }
+    static var rulesetsActionParametersHint: String { String(localized: "rulesets.actionParameters.hint", defaultValue: "用于高级动作参数的可选 JSON 对象。") }
+    static var rulesetsActionParametersInvalid: String { String(localized: "rulesets.actionParameters.invalid", defaultValue: "动作参数 JSON 必须是合法的 JSON 对象。") }
+    static var rulesetsActionParametersJSONPlaceholder: String { String(localized: "rulesets.actionParameters.json.placeholder", defaultValue: "{\n  \"products\": [\"waf\"]\n}") }
+    static var rulesetsRedirectUseExpression: String { String(localized: "rulesets.redirect.useExpression", defaultValue: "使用表达式") }
+    static var rulesetsRedirectExpressionPlaceholder: String { String(localized: "rulesets.redirect.expression.placeholder", defaultValue: "concat(\"https://\", http.host, \"/new-path\")") }
+    static var rulesetsRedirectURLPlaceholder: String { String(localized: "rulesets.redirect.url.placeholder", defaultValue: "https://example.com/new-path") }
+    static var rulesetsRedirectTargetURL: String { String(localized: "rulesets.redirect.targetURL", defaultValue: "目标链接") }
+    static var rulesetsRedirectExpressionHint: String { String(localized: "rulesets.redirect.expression.hint", defaultValue: "使用 Cloudflare 表达式动态构建重定向链接。") }
+    static var rulesetsRedirectURLHint: String { String(localized: "rulesets.redirect.url.hint", defaultValue: "输入完整链接，将命中请求重定向到该地址。") }
+    static var rulesetsRedirectStatusCode: String { String(localized: "rulesets.redirect.statusCode", defaultValue: "状态码") }
+    static var rulesetsRedirectPermanent: String { String(localized: "rulesets.redirect.permanent", defaultValue: "永久重定向") }
+    static var rulesetsRedirectTemporary: String { String(localized: "rulesets.redirect.temporary", defaultValue: "临时重定向") }
+    static var rulesetsRedirectTemporaryStrict: String { String(localized: "rulesets.redirect.temporaryStrict", defaultValue: "临时重定向（严格）") }
+    static var rulesetsRedirectPermanentStrict: String { String(localized: "rulesets.redirect.permanentStrict", defaultValue: "永久重定向（严格）") }
+    static var rulesetsRedirectPreserveQuery: String { String(localized: "rulesets.redirect.preserveQuery", defaultValue: "保留查询字符串") }
+    static var rulesetsRedirectOptions: String { String(localized: "rulesets.redirect.options", defaultValue: "重定向选项") }
+    static var serveErrorContent: String { String(localized: "serveError.content", defaultValue: "错误页内容") }
+    static var serveErrorContentPlaceholder: String { String(localized: "serveError.content.placeholder", defaultValue: "<html><body><h1>Error</h1></body></html>") }
+    static var serveErrorContentHint: String { String(localized: "serveError.content.hint", defaultValue: "错误页内容支持 HTML、纯文本、JSON 或 XML（最大 10 KB）。") }
+    static var serveErrorContentType: String { String(localized: "serveError.contentType", defaultValue: "内容类型") }
+    static var serveErrorStatusCode: String { String(localized: "serveError.statusCode", defaultValue: "状态码") }
+    static var serveErrorStatusCodeHint: String { String(localized: "serveError.statusCode.hint", defaultValue: "返回给客户端的 HTTP 状态码（400-999）。") }
+    static var compressAlgorithms: String { String(localized: "compress.algorithms", defaultValue: "压缩算法") }
+    static var compressAlgorithmsHint: String { String(localized: "compress.algorithms.hint", defaultValue: "请选择响应压缩算法。若使用 'none'、'auto'、'default'，请放在末尾。") }
+    static var configBooleanSettings: String { String(localized: "config.booleanSettings", defaultValue: "功能开关") }
+    static var configBooleanSettingsHint: String { String(localized: "config.booleanSettings.hint", defaultValue: "覆盖命中请求的功能设置；选择“–”表示保持不变。") }
+    static var configAutomaticHTTPSRewrites: String { String(localized: "config.automaticHTTPSRewrites", defaultValue: "自动 HTTPS 重写") }
+    static var configBIC: String { String(localized: "config.bic", defaultValue: "浏览器完整性检查") }
+    static var configEmailObfuscation: String { String(localized: "config.emailObfuscation", defaultValue: "邮箱混淆") }
+    static var configHotlinkProtection: String { String(localized: "config.hotlinkProtection", defaultValue: "防盗链保护") }
+    static var configRocketLoader: String { String(localized: "config.rocketLoader", defaultValue: "Rocket Loader") }
+    static var configOpportunisticEncryption: String { String(localized: "config.opportunisticEncryption", defaultValue: "机会性加密") }
+    static var configFonts: String { String(localized: "config.fonts", defaultValue: "Cloudflare 字体") }
+    static var configDisableRUM: String { String(localized: "config.disableRUM", defaultValue: "禁用 RUM") }
+    static var configDisableZaraz: String { String(localized: "config.disableZaraz", defaultValue: "禁用 Zaraz") }
+    static var configAdvancedSettings: String { String(localized: "config.advancedSettings", defaultValue: "高级设置") }
+    static var configSecurityLevel: String { String(localized: "config.securityLevel", defaultValue: "安全级别") }
+    static var configSSL: String { String(localized: "config.ssl", defaultValue: "SSL 模式") }
+    static var configPolish: String { String(localized: "config.polish", defaultValue: "Polish 图像优化") }
+    static var configMinTLSVersion: String { String(localized: "config.minTLSVersion", defaultValue: "最低 TLS 版本") }
+    static var cacheCacheControl: String { String(localized: "cache.cacheControl", defaultValue: "缓存控制") }
+    static var cacheEligibility: String { String(localized: "cache.eligibility", defaultValue: "缓存资格") }
+    static var cacheEdgeTTL: String { String(localized: "cache.edgeTTL", defaultValue: "边缘 TTL") }
+    static var cacheEdgeTTLMode: String { String(localized: "cache.edgeTTL.mode", defaultValue: "边缘 TTL 模式") }
+    static var cacheBrowserTTL: String { String(localized: "cache.browserTTL", defaultValue: "浏览器缓存 TTL") }
+    static var cacheBrowserTTLMode: String { String(localized: "cache.browserTTL.mode", defaultValue: "浏览器缓存 TTL 模式") }
+    static var cacheTTLSeconds: String { String(localized: "cache.ttl.seconds", defaultValue: "TTL（秒）") }
+    static var cacheModeRespectOrigin: String { String(localized: "cache.mode.respectOrigin", defaultValue: "遵循源站") }
+    static var cacheModeOverrideOrigin: String { String(localized: "cache.mode.overrideOrigin", defaultValue: "覆盖源站") }
+    static var cacheModeBypassByDefault: String { String(localized: "cache.mode.bypassByDefault", defaultValue: "默认绕过") }
+    static var cacheModeBypas: String { String(localized: "cache.mode.bypass", defaultValue: "绕过") }
+    static var cacheRespectStrongEtags: String { String(localized: "cache.respectStrongEtags", defaultValue: "遵循强 ETag") }
+    static var cacheOriginErrorPagePassthru: String { String(localized: "cache.originErrorPagePassthru", defaultValue: "源站错误页透传") }
+    static var cacheReserveEligible: String { String(localized: "cache.reserveEligible", defaultValue: "缓存预留资格") }
+    static var cacheAdvancedOptions: String { String(localized: "cache.advancedOptions", defaultValue: "高级选项") }
+    static var rulesetsOriginDestinationHost: String { String(localized: "rulesets.origin.destinationHost", defaultValue: "目标主机") }
+    static var rulesetsOriginDestinationPort: String { String(localized: "rulesets.origin.destinationPort", defaultValue: "目标端口") }
+    static var rulesetsOriginHostHeader: String { String(localized: "rulesets.origin.hostHeader", defaultValue: "主机头") }
+    static var rulesetsOriginSNI: String { String(localized: "rulesets.origin.sni", defaultValue: "SNI") }
+    static var rulesetsOriginTemplate: String { String(localized: "rulesets.origin.template", defaultValue: "源站模板") }
+    static var rulesetsOriginBuilderTitle: String { String(localized: "rulesets.origin.builder.title", defaultValue: "源站规则构建器") }
+    static var rulesetsOriginBuilderConditionTitle: String { String(localized: "rulesets.origin.builder.condition", defaultValue: "条件") }
+    static var rulesetsOriginBuilderActionTitle: String { String(localized: "rulesets.origin.builder.action", defaultValue: "路由目标") }
+    static var rulesetsOriginBuilderPreviewTitle: String { String(localized: "rulesets.origin.builder.preview", defaultValue: "参数预览") }
+    static var rulesetsOriginTemplateChangePort: String { String(localized: "rulesets.origin.template.changePort", defaultValue: "修改端口") }
+    static var rulesetsOriginTemplateChangeHost: String { String(localized: "rulesets.origin.template.changeHost", defaultValue: "修改源站主机") }
+    static var rulesetsOriginTemplateHostHeader: String { String(localized: "rulesets.origin.template.hostHeader", defaultValue: "覆盖主机头") }
+    static var rulesetsOriginTemplateSNI: String { String(localized: "rulesets.origin.template.sni", defaultValue: "覆盖 SNI") }
+    static var rulesetsOriginTemplateCustom: String { String(localized: "rulesets.origin.template.custom", defaultValue: "自定义路由") }
+    static var rulesetsOriginTemplateChangePortHint: String { String(localized: "rulesets.origin.template.changePort.hint", defaultValue: "与控制台模板一致：保留源站主机，仅修改目标端口。") }
+    static var rulesetsOriginTemplateChangeHostHint: String { String(localized: "rulesets.origin.template.changeHost.hint", defaultValue: "将命中流量路由到其他源站主机（可选自定义端口）。") }
+    static var rulesetsOriginTemplateHostHeaderHint: String { String(localized: "rulesets.origin.template.hostHeader.hint", defaultValue: "保持目标不变，覆盖主机头用于源站侧路由。") }
+    static var rulesetsOriginTemplateSNIHint: String { String(localized: "rulesets.origin.template.sni.hint", defaultValue: "为命中请求覆盖 TLS SNI。") }
+    static var rulesetsOriginTemplateCustomHint: String { String(localized: "rulesets.origin.template.custom.hint", defaultValue: "在一条规则中配置多个源站路由参数。") }
+    static var rulesetsOriginMatchModeTitle: String { String(localized: "rulesets.origin.matchMode.title", defaultValue: "请求匹配模式") }
+    static var rulesetsOriginMatchModeCustom: String { String(localized: "rulesets.origin.matchMode.custom", defaultValue: "自定义匹配") }
+    static var rulesetsOriginMatchModeAllRequests: String { String(localized: "rulesets.origin.matchMode.allRequests", defaultValue: "所有请求") }
+    static var rulesetsOriginMatchModeAllRequestsHint: String { String(localized: "rulesets.origin.matchMode.allRequests.hint", defaultValue: "将对所有进入请求应用本规则。") }
+    static var rulesetsOriginConditionLead: String { String(localized: "rulesets.origin.condition.lead", defaultValue: "若传入请求满足以下条件…") }
+    static var rulesetsConditionPhaseHintWAF: String { String(localized: "rulesets.condition.phaseHint.waf", defaultValue: "当前仅显示自定义 WAF 规则常用字段，并按推荐顺序排序。") }
+    static var rulesetsConditionPhaseHintRateLimit: String { String(localized: "rulesets.condition.phaseHint.rateLimit", defaultValue: "当前仅显示速率限制规则可用字段，并按推荐顺序排序。") }
+    static var rulesetsConditionFieldGroupRecommended: String { String(localized: "rulesets.condition.fieldGroup.recommended", defaultValue: "推荐字段") }
+    static var rulesetsConditionFieldGroupRequest: String { String(localized: "rulesets.condition.fieldGroup.request", defaultValue: "请求属性") }
+    static var rulesetsConditionFieldGroupClient: String { String(localized: "rulesets.condition.fieldGroup.client", defaultValue: "客户端属性") }
+    static var rulesetsConditionFieldGroupGeography: String { String(localized: "rulesets.condition.fieldGroup.geography", defaultValue: "地理属性") }
+    static var rulesetsOriginActionLead: String { String(localized: "rulesets.origin.action.lead", defaultValue: "则路由到…") }
+    static var rulesetsOriginConditionHost: String { String(localized: "rulesets.origin.condition.host", defaultValue: "条件主机（可选）") }
+    static var rulesetsOriginConditionPathPrefix: String { String(localized: "rulesets.origin.condition.pathPrefix", defaultValue: "条件路径前缀（可选）") }
+    static var rulesetsOriginConditionMethod: String { String(localized: "rulesets.origin.condition.method", defaultValue: "条件方法") }
+    static var rulesetsOriginConditionMethodAny: String { String(localized: "rulesets.origin.condition.method.any", defaultValue: "任意方法") }
+    static var rulesetsOriginConditionJoin: String { String(localized: "rulesets.origin.condition.join", defaultValue: "连接方式") }
+    static var rulesetsOriginConditionField: String { String(localized: "rulesets.origin.condition.field", defaultValue: "字段") }
+    static var rulesetsOriginConditionOperator: String { String(localized: "rulesets.origin.condition.operator", defaultValue: "运算符") }
+    static var rulesetsOriginConditionValue: String { String(localized: "rulesets.origin.condition.value", defaultValue: "值") }
+    static var rulesetsOriginConditionValueAny: String { String(localized: "rulesets.origin.condition.value.any", defaultValue: "任意") }
+    static var rulesetsOriginConditionPlaceholderHost: String { String(localized: "rulesets.origin.condition.placeholder.host", defaultValue: "example.com") }
+    static var rulesetsOriginConditionPlaceholderURI: String { String(localized: "rulesets.origin.condition.placeholder.uri", defaultValue: "/store/cart?step=1") }
+    static var rulesetsOriginConditionPlaceholderPath: String { String(localized: "rulesets.origin.condition.placeholder.path", defaultValue: "/api/v1/") }
+    static var rulesetsOriginConditionPlaceholderMethod: String { String(localized: "rulesets.origin.condition.placeholder.method", defaultValue: "GET") }
+    static var rulesetsOriginConditionPlaceholderQuery: String { String(localized: "rulesets.origin.condition.placeholder.query", defaultValue: "lang=en") }
+    static var rulesetsOriginConditionPlaceholderCountry: String { String(localized: "rulesets.origin.condition.placeholder.country", defaultValue: "US") }
+    static var rulesetsOriginConditionPlaceholderSourceIP: String { String(localized: "rulesets.origin.condition.placeholder.sourceIp", defaultValue: "192.0.2.1 or 2001:db8::1") }
+    static var rulesetsOriginConditionPlaceholderSourceIPList: String { String(localized: "rulesets.origin.condition.placeholder.sourceIpList", defaultValue: "192.0.2.1, 198.51.100.0/24") }
+    static var rulesetsOriginConditionPlaceholderUserAgent: String { String(localized: "rulesets.origin.condition.placeholder.userAgent", defaultValue: "Mozilla") }
+    static var rulesetsOriginConditionPlaceholderRegex: String { String(localized: "rulesets.origin.condition.placeholder.regex", defaultValue: "^/api/(v1|v2)/.*$") }
+    static var rulesetsOriginConditionGuidanceRegex: String { String(localized: "rulesets.origin.condition.guidance.regex", defaultValue: "正则遵循 NSRegularExpression 语法，默认区分大小写。") }
+    static var rulesetsOriginConditionGuidanceSourceIPList: String { String(localized: "rulesets.origin.condition.guidance.sourceIpList", defaultValue: "使用逗号或空格分隔多个 IP/CIDR。例如：192.0.2.1, 198.51.100.0/24") }
+    static var rulesetsOriginRegexTestTitle: String { String(localized: "rulesets.origin.condition.regexTest.title", defaultValue: "正则测试") }
+    static var rulesetsOriginRegexTestPlaceholder: String { String(localized: "rulesets.origin.condition.regexTest.placeholder", defaultValue: "输入用于测试正则的样本文本") }
+    static var rulesetsOriginRegexTestMatched: String { String(localized: "rulesets.origin.condition.regexTest.matched", defaultValue: "样本文本匹配") }
+    static var rulesetsOriginRegexTestNotMatched: String { String(localized: "rulesets.origin.condition.regexTest.notMatched", defaultValue: "样本文本不匹配") }
+    static var rulesetsOriginRegexTestInvalidPattern: String { String(localized: "rulesets.origin.condition.regexTest.invalidPattern", defaultValue: "请先修复正则表达式后再测试") }
+    static var rulesetsOriginConditionValidationHost: String { String(localized: "rulesets.origin.condition.validation.host", defaultValue: "主机名不能包含空格") }
+    static var rulesetsOriginConditionValidationPath: String { String(localized: "rulesets.origin.condition.validation.path", defaultValue: "路径应以 '/' 开头") }
+    static var rulesetsOriginConditionValidationURI: String { String(localized: "rulesets.origin.condition.validation.uri", defaultValue: "请求地址应以 '/'、'http://' 或 'https://' 开头") }
+    static var rulesetsOriginConditionValidationRegex: String { String(localized: "rulesets.origin.condition.validation.regex", defaultValue: "正则表达式无效") }
+    static var rulesetsOriginConditionValidationSourceIP: String { String(localized: "rulesets.origin.condition.validation.sourceIp", defaultValue: "请输入有效的 IP 或 CIDR") }
+    static var rulesetsOriginConditionValidationSourceIPList: String { String(localized: "rulesets.origin.condition.validation.sourceIpList", defaultValue: "一个或多个 IP/CIDR 值无效") }
+    static var rulesetsCountrySelectorTitle: String { String(localized: "rulesets.origin.countrySelector.title", defaultValue: "选择国家/地区") }
+    static var rulesetsCountrySelectorSearchPrompt: String { String(localized: "rulesets.origin.countrySelector.search", defaultValue: "按代码或国家名称搜索") }
+    static var rulesetsCountrySelectorCommon: String { String(localized: "rulesets.origin.countrySelector.common", defaultValue: "常用国家/地区") }
+    static var rulesetsCountrySelectorAll: String { String(localized: "rulesets.origin.countrySelector.all", defaultValue: "全部国家/地区") }
+    static var rulesetsOriginConditionAdd: String { String(localized: "rulesets.origin.condition.add", defaultValue: "添加条件") }
+    static var rulesetsOriginConditionActionsHint: String { String(localized: "rulesets.origin.condition.actions.hint", defaultValue: "可继续添加条件，或打开更多操作。") }
+    static var rulesetsOriginConditionDelete: String { String(localized: "rulesets.origin.condition.delete", defaultValue: "删除条件") }
+    static var rulesetsOriginConditionDuplicate: String { String(localized: "rulesets.origin.condition.duplicate", defaultValue: "复制条件") }
+    static var rulesetsOriginConditionClearAll: String { String(localized: "rulesets.origin.condition.clearAll", defaultValue: "清空全部") }
+    static var rulesetsOriginConditionClearAllConfirmTitle: String { String(localized: "rulesets.origin.condition.clearAll.confirm.title", defaultValue: "确认清空全部条件？") }
+    static var rulesetsOriginConditionClearAllConfirmMessage: String { String(localized: "rulesets.origin.condition.clearAll.confirm.message", defaultValue: "此操作会移除所有条件行，并重置为一行空条件。") }
+    static func rulesetsOriginConditionCardTitle(_ index: Int) -> String {
+        let format = String(localized: "rulesets.origin.condition.cardTitle", defaultValue: "条件 %lld")
+        return String(format: format, locale: .current, index)
+    }
+    static var rulesetsOriginConditionCollapse: String { String(localized: "rulesets.origin.condition.collapse", defaultValue: "收起") }
+    static var rulesetsOriginConditionExpand: String { String(localized: "rulesets.origin.condition.expand", defaultValue: "展开") }
+    static var rulesetsOriginConditionCollapsedEmpty: String { String(localized: "rulesets.origin.condition.collapsed.empty", defaultValue: "未配置值") }
+    static func rulesetsOriginConditionSummary(_ field: String, _ op: String, _ value: String) -> String {
+        let format = String(localized: "rulesets.origin.condition.summary", defaultValue: "%1$@ %2$@ %3$@")
+        return String(format: format, locale: .current, field, op, value)
+    }
+    static var rulesetsOriginUseCustomExpression: String { String(localized: "rulesets.origin.useCustomExpression", defaultValue: "使用自定义表达式") }
+    static var rulesetsOriginExpressionInputMode: String { String(localized: "rulesets.origin.expressionInputMode", defaultValue: "表达式输入模式") }
+    static var rulesetsOriginExpressionInputModeVisual: String { String(localized: "rulesets.origin.expressionInputMode.visual", defaultValue: "可视化构建") }
+    static var rulesetsOriginExpressionInputModeRaw: String { String(localized: "rulesets.origin.expressionInputMode.raw", defaultValue: "原始表达式") }
+    static var rulesetsLogicalAnd: String { String(localized: "rulesets.logical.and", defaultValue: "and") }
+    static var rulesetsLogicalOr: String { String(localized: "rulesets.logical.or", defaultValue: "or") }
+    static func rulesetsCountryDisplay(_ code: String, _ name: String) -> String {
+        let format = String(localized: "rulesets.country.display", defaultValue: "%1$@ - %2$@")
+        return String(format: format, locale: .current, code, name)
+    }
+    static var rulesetsOriginKeep: String { String(localized: "rulesets.origin.keep", defaultValue: "保留") }
+    static var rulesetsOriginOverride: String { String(localized: "rulesets.origin.override", defaultValue: "重写") }
+    static var rulesetsOriginDNSRecord: String { String(localized: "rulesets.origin.dnsRecord", defaultValue: "DNS 记录") }
+    static var rulesetsOriginActionParametersHint: String { String(localized: "rulesets.origin.actionParameters.hint", defaultValue: "与控制台行为一致：设置源站主机/端口、主机头，以及可选的 SNI 覆盖。") }
+    static var rulesetsTransformURIRewrite: String { String(localized: "rulesets.transform.uriRewrite", defaultValue: "请求地址改写") }
+    static var rulesetsTransformURIPathValue: String { String(localized: "rulesets.transform.uri.path", defaultValue: "路径值") }
+    static var rulesetsTransformURIQueryValue: String { String(localized: "rulesets.transform.uri.query", defaultValue: "查询值") }
+    static var rulesetsTransformURIRewriteHint: String { String(localized: "rulesets.transform.uriRewrite.hint", defaultValue: "留空则保持原始路径或查询参数。") }
+    static var rulesetsTransformHeaderRewrite: String { String(localized: "rulesets.transform.headerRewrite", defaultValue: "请求头改写") }
+    static var rulesetsTransformHeaderName: String { String(localized: "rulesets.transform.header.name", defaultValue: "请求头名称") }
+    static var rulesetsTransformHeaderOperation: String { String(localized: "rulesets.transform.header.operation", defaultValue: "操作") }
+    static var rulesetsTransformHeaderOperationSet: String { String(localized: "rulesets.transform.header.operation.set", defaultValue: "设置") }
+    static var rulesetsTransformHeaderOperationRemove: String { String(localized: "rulesets.transform.header.operation.remove", defaultValue: "移除") }
+    static var rulesetsTransformHeaderValue: String { String(localized: "rulesets.transform.header.value", defaultValue: "请求头值") }
+    static var rulesetsTransformHeaderAdd: String { String(localized: "rulesets.transform.header.add", defaultValue: "添加请求头规则") }
+    static var rulesetsTransformHeaderEmpty: String { String(localized: "rulesets.transform.header.empty", defaultValue: "尚未添加请求头改写规则。") }
+    static var rulesetsTransformHeaderRewriteHint: String { String(localized: "rulesets.transform.headerRewrite.hint", defaultValue: "通过结构化表单设置或移除请求头。") }
     static var rulesetsExpression: String { String(localized: "rulesets.rule.expression", defaultValue: "表达式") }
     static var rulesetsExpressionPlaceholder: String { String(localized: "rulesets.rule.expression.placeholder", defaultValue: "例如: (http.request.uri.path contains \"/admin\")") }
+    static var rulesetsExpressionEditorHint: String { String(localized: "rulesets.rule.expression.editor.hint", defaultValue: "参考 Cloudflare 控制台表达式编辑器：使用字段、运算符和值组成表达式。") }
+    static var rulesetsExpressionQuickSnippets: String { String(localized: "rulesets.rule.expression.quickSnippets", defaultValue: "快捷片段") }
+    static var rulesetsExprSnippetPathAdmin: String { String(localized: "rulesets.rule.expression.snippet.pathAdmin", defaultValue: "路径以 /admin 开头") }
+    static var rulesetsExprSnippetHostEquals: String { String(localized: "rulesets.rule.expression.snippet.hostEquals", defaultValue: "主机等于") }
+    static var rulesetsExprSnippetMethodGet: String { String(localized: "rulesets.rule.expression.snippet.methodGet", defaultValue: "方法为 GET") }
+    static var rulesetsExprSnippetPathAPI: String { String(localized: "rulesets.rule.expression.snippet.pathApi", defaultValue: "路径以 /api 开头") }
+    static var rulesetsExprSnippetQueryLang: String { String(localized: "rulesets.rule.expression.snippet.queryLang", defaultValue: "查询参数包含 lang") }
+    static var rulesetsExprSnippetHeaderUA: String { String(localized: "rulesets.rule.expression.snippet.headerUA", defaultValue: "用户代理包含") }
+    static var rulesetsExprSnippetCountry: String { String(localized: "rulesets.rule.expression.snippet.country", defaultValue: "国家代码等于") }
+    static var rulesetsExprSnippetPathLogin: String { String(localized: "rulesets.rule.expression.snippet.pathLogin", defaultValue: "路径为 /login") }
+    static var rulesetsExprSnippetMethodPost: String { String(localized: "rulesets.rule.expression.snippet.methodPost", defaultValue: "方法为 POST") }
+    static var rulesetsExpressionInsertField: String { String(localized: "rulesets.rule.expression.insert.field", defaultValue: "插入字段") }
+    static var rulesetsExpressionInsertOperator: String { String(localized: "rulesets.rule.expression.insert.operator", defaultValue: "插入运算符") }
+    static var rulesetsExpressionInsertValue: String { String(localized: "rulesets.rule.expression.insert.value", defaultValue: "插入值") }
+    static var rulesetsExpressionRecent: String { String(localized: "rulesets.rule.expression.recent", defaultValue: "最近使用") }
+    static var rulesetsExpressionClear: String { String(localized: "rulesets.rule.expression.clear", defaultValue: "清空表达式") }
+    static var rulesetsOriginOperatorEquals: String { String(localized: "rulesets.origin.condition.operator.eq", defaultValue: "等于") }
+    static var rulesetsOriginOperatorNotEquals: String { String(localized: "rulesets.origin.condition.operator.ne", defaultValue: "不等于") }
+    static var rulesetsOriginOperatorInSet: String { String(localized: "rulesets.origin.condition.operator.in", defaultValue: "属于集合") }
+    static var rulesetsOriginOperatorContains: String { String(localized: "rulesets.origin.condition.operator.contains", defaultValue: "包含") }
+    static var rulesetsOriginOperatorStartsWith: String { String(localized: "rulesets.origin.condition.operator.startsWith", defaultValue: "开头是") }
+    static var rulesetsOriginOperatorEndsWith: String { String(localized: "rulesets.origin.condition.operator.endsWith", defaultValue: "结尾是") }
+    static var rulesetsOriginOperatorMatches: String { String(localized: "rulesets.origin.condition.operator.matches", defaultValue: "匹配正则") }
+    static var rulesetsExpressionValidationOK: String { String(localized: "rulesets.rule.expression.validation.ok", defaultValue: "表达式语法看起来有效") }
+    static var rulesetsExpressionValidationUnexpectedClosingParen: String { String(localized: "rulesets.rule.expression.validation.unexpectedClosingParen", defaultValue: "发现意外的右括号 ')'。") }
+    static var rulesetsExpressionValidationUnclosedParen: String { String(localized: "rulesets.rule.expression.validation.unclosedParen", defaultValue: "检测到未闭合括号") }
+    static var rulesetsExpressionValidationUnclosedQuote: String { String(localized: "rulesets.rule.expression.validation.unclosedQuote", defaultValue: "检测到未闭合引号") }
+    static func rulesetsExpressionValidationTypo(_ wrong: String, _ correct: String) -> String {
+        let format = String(localized: "rulesets.rule.expression.validation.typo", defaultValue: "可能存在拼写错误：'%1$@'，建议改为 '%2$@'")
+        return String(format: format, locale: .current, wrong, correct)
+    }
+    static var rulesetsExprFieldHost: String { String(localized: "rulesets.rule.expression.field.host", defaultValue: "主机") }
+    static var rulesetsExprFieldURI: String { String(localized: "rulesets.rule.expression.field.uri", defaultValue: "请求地址") }
+    static var rulesetsExprFieldPath: String { String(localized: "rulesets.rule.expression.field.path", defaultValue: "路径") }
+    static var rulesetsExprFieldMethod: String { String(localized: "rulesets.rule.expression.field.method", defaultValue: "方法") }
+    static var rulesetsExprFieldCountry: String { String(localized: "rulesets.rule.expression.field.country", defaultValue: "国家/地区") }
+    static var rulesetsExprFieldSourceIP: String { String(localized: "rulesets.rule.expression.field.sourceIp", defaultValue: "来源 IP") }
+    static var rulesetsExprFieldQuery: String { String(localized: "rulesets.rule.expression.field.query", defaultValue: "查询参数") }
+    static var rulesetsExprFieldUserAgent: String { String(localized: "rulesets.rule.expression.field.userAgent", defaultValue: "用户代理") }
+    static var rulesetsExprValueExampleHost: String { String(localized: "rulesets.rule.expression.value.exampleHost", defaultValue: "\"example.com\"") }
+    static var rulesetsExprValueAPIPath: String { String(localized: "rulesets.rule.expression.value.apiPath", defaultValue: "\"/api/\"") }
+    static var rulesetsExprOperatorParentheses: String { String(localized: "rulesets.rule.expression.operator.parentheses", defaultValue: "( )") }
+    static var rulesetsExprValueGET: String { String(localized: "rulesets.rule.expression.value.get", defaultValue: "GET") }
+    static var rulesetsExprValuePOST: String { String(localized: "rulesets.rule.expression.value.post", defaultValue: "POST") }
+    static var rulesetsExprValueUS: String { String(localized: "rulesets.rule.expression.value.us", defaultValue: "US") }
+    static var rulesetsExprValueCN: String { String(localized: "rulesets.rule.expression.value.cn", defaultValue: "CN") }
+    static var rulesetsExprValueIP: String { String(localized: "rulesets.rule.expression.value.ip", defaultValue: "IP地址") }
+    static var rulesetsExprValueSet: String { String(localized: "rulesets.rule.expression.value.set", defaultValue: "集合值") }
+    static var rulesetsExpressionRequired: String { String(localized: "rulesets.rule.expression.required", defaultValue: "表达式不能为空") }
+    static var rulesetsExpressionHint: String { String(localized: "rulesets.rule.expression.hint", defaultValue: "请输入有效的 Cloudflare 规则表达式") }
     static var rulesetsEnabled: String { String(localized: "rulesets.rule.enabled", defaultValue: "启用") }
     static var rulesetsDisabled: String { String(localized: "rulesets.rule.disabled", defaultValue: "禁用") }
+    static var rulesetsToggleHint: String { String(localized: "rulesets.rule.toggle.hint", defaultValue: "点击切换规则启用状态") }
+    static var rulesetsSearchPrompt: String { String(localized: "rulesets.search.prompt", defaultValue: "搜索规则") }
+    static var rulesetsCreateNameHint: String { String(localized: "rulesets.create.name.hint", defaultValue: "请使用清晰、易识别的规则集名称") }
+
+    // MARK: Context-aware operator labels (dashboard-style)
+    static var rulesetsOperatorContextIsEqualTo: String { String(localized: "rulesets.operator.context.isEqualTo", defaultValue: "等于") }
+    static var rulesetsOperatorContextDoesNotEqual: String { String(localized: "rulesets.operator.context.doesNotEqual", defaultValue: "不等于") }
+    static var rulesetsOperatorContextIsIn: String { String(localized: "rulesets.operator.context.isIn", defaultValue: "属于") }
+    static var rulesetsOperatorContextContains: String { String(localized: "rulesets.operator.context.contains", defaultValue: "包含") }
+    static var rulesetsOperatorContextStartsWith: String { String(localized: "rulesets.operator.context.startsWith", defaultValue: "开头是") }
+    static var rulesetsOperatorContextEndsWith: String { String(localized: "rulesets.operator.context.endsWith", defaultValue: "结尾是") }
+    static var rulesetsOperatorContextMatchesRegex: String { String(localized: "rulesets.operator.context.matchesRegex", defaultValue: "匹配正则") }
+
+    // MARK: Regex syntax tips popover
+    static var rulesetsRegexTipsTitle: String { String(localized: "rulesets.regexTips.title", defaultValue: "正则语法") }
+    static var rulesetsRegexTipsDot: String { String(localized: "rulesets.regexTips.dot", defaultValue: ". - 任意字符") }
+    static var rulesetsRegexTipsStar: String { String(localized: "rulesets.regexTips.star", defaultValue: "* - 零个或多个") }
+    static var rulesetsRegexTipsPlus: String { String(localized: "rulesets.regexTips.plus", defaultValue: "+ - 一个或多个") }
+    static var rulesetsRegexTipsQuestion: String { String(localized: "rulesets.regexTips.question", defaultValue: "? - 零个或一个") }
+    static var rulesetsRegexTipsCaret: String { String(localized: "rulesets.regexTips.caret", defaultValue: "^ - 字符串开头") }
+    static var rulesetsRegexTipsDollar: String { String(localized: "rulesets.regexTips.dollar", defaultValue: "$ - 字符串结尾") }
+    static var rulesetsRegexTipsCharClass: String { String(localized: "rulesets.regexTips.charClass", defaultValue: "[abc] - 字符组") }
+    static var rulesetsRegexTipsAlternation: String { String(localized: "rulesets.regexTips.alternation", defaultValue: "(a|b) - 或选") }
+    static var rulesetsRegexTipsShorthand: String { String(localized: "rulesets.regexTips.shorthand", defaultValue: "\\d - 数字, \\w - 单词字符") }
+    static var rulesetsOriginPhaseLimitMessage: String { String(localized: "rulesets.origin.phase.limit.message", defaultValue: "当前阶段已存在一个源站规则规则集。请在现有源站规则规则集内添加规则。") }
 
     static var shortcutMissingToken: String {
         String(localized: "shortcuts.missingToken", defaultValue: "未找到可用的 API Token，请先在 App 内登录账户")
@@ -557,5 +1024,234 @@ enum L10n {
     static func shortcutCreateDNSRecordSuccess(_ name: String) -> String {
         let format = String(localized: "shortcuts.dns.create.success", defaultValue: "DNS 记录创建成功：%@")
         return String(format: format, locale: .current, name)
+    }
+
+    // MARK: - Rules Phase Titles
+    static var rulesPhaseConfigSettings: String { String(localized: "rules.phase.configSettings", defaultValue: "配置规则") }
+    static var rulesPhaseRequestTransform: String { String(localized: "rules.phase.requestTransform", defaultValue: "URL 改写规则") }
+    static var rulesPhaseLateTransform: String { String(localized: "rules.phase.lateTransform", defaultValue: "请求头转换") }
+    static var rulesPhaseResponseCompression: String { String(localized: "rules.phase.responseCompression", defaultValue: "压缩规则") }
+    static var rulesPhaseOrigin: String { String(localized: "rules.phase.origin", defaultValue: "源站规则") }
+    static var rulesPhaseRedirect: String { String(localized: "rules.phase.redirect", defaultValue: "重定向规则") }
+    static var rulesPhaseFirewallCustom: String { String(localized: "rules.phase.firewallCustom", defaultValue: "自定义 WAF 规则") }
+    static var rulesPhaseRateLimit: String { String(localized: "rules.phase.rateLimit", defaultValue: "速率限制规则") }
+    static var rulesPhaseCacheSettings: String { String(localized: "rules.phase.cacheSettings", defaultValue: "缓存规则") }
+    static var rulesPhaseCustomErrors: String { String(localized: "rules.phase.customErrors", defaultValue: "自定义错误响应") }
+    static var rulesPhaseSnippets: String { String(localized: "rules.phase.snippets", defaultValue: "代码片段") }
+
+    // MARK: - Rules Phase Hints
+    static var rulesPhaseConfigSettingsHint: String { String(localized: "rules.phase.configSettings.hint", defaultValue: "调整 Zone 级别的请求配置") }
+    static var rulesPhaseRequestTransformHint: String { String(localized: "rules.phase.requestTransform.hint", defaultValue: "重写请求 URL 路径和查询参数") }
+    static var rulesPhaseLateTransformHint: String { String(localized: "rules.phase.lateTransform.hint", defaultValue: "修改发送到源站的请求头") }
+    static var rulesPhaseResponseCompressionHint: String { String(localized: "rules.phase.responseCompression.hint", defaultValue: "配置响应压缩算法") }
+    static var rulesPhaseOriginHint: String { String(localized: "rules.phase.origin.hint", defaultValue: "将流量路由到指定的源站主机和端口") }
+    static var rulesPhaseRedirectHint: String { String(localized: "rules.phase.redirect.hint", defaultValue: "根据条件重定向请求") }
+    static var rulesPhaseFirewallCustomHint: String { String(localized: "rules.phase.firewallCustom.hint", defaultValue: "自定义 WAF 规则，拦截或挑战请求") }
+    static var rulesPhaseRateLimitHint: String { String(localized: "rules.phase.rateLimit.hint", defaultValue: "限制匹配请求的速率") }
+    static var rulesPhaseCacheSettingsHint: String { String(localized: "rules.phase.cacheSettings.hint", defaultValue: "配置缓存行为和 TTL") }
+    static var rulesPhaseCustomErrorsHint: String { String(localized: "rules.phase.customErrors.hint", defaultValue: "自定义错误页面响应") }
+    static var rulesPhaseSnippetsHint: String { String(localized: "rules.phase.snippets.hint", defaultValue: "在请求流程中执行代码片段") }
+
+    // MARK: - Rules Category Titles
+    static var rulesCategorySecurity: String { String(localized: "rules.category.security", defaultValue: "安全") }
+    static var rulesCategoryTraffic: String { String(localized: "rules.category.traffic", defaultValue: "流量") }
+    static var rulesCategoryTransform: String { String(localized: "rules.category.transform", defaultValue: "转换") }
+    static var rulesCategorySettings: String { String(localized: "rules.category.settings", defaultValue: "设置") }
+    static var rulesCategoryCache: String { String(localized: "rules.category.cache", defaultValue: "缓存") }
+    static var rulesCategoryAdvanced: String { String(localized: "rules.category.advanced", defaultValue: "高级") }
+
+    // MARK: - Firewall / WAF
+
+    static var zoneFirewallTitle: String { String(localized: "zone.management.firewall", defaultValue: "防火墙") }
+    static var zoneFirewallDesc: String { String(localized: "zone.management.firewall.desc", defaultValue: "自定义 WAF 规则管理") }
+
+    // MARK: - Rules Center
+
+    static var zoneRulesTitle: String { String(localized: "zone.management.rules", defaultValue: "规则中心") }
+    static var zoneRulesDesc: String { String(localized: "zone.management.rules.desc", defaultValue: "WAF、流量、转换、缓存等所有规则") }
+    static var rulesLegacySection: String { String(localized: "rules.legacy.section", defaultValue: "旧版") }
+    static var rulesLegacyPageRulesHint: String { String(localized: "rules.legacy.pagerules.hint", defaultValue: "Page Rules 即将停用，建议迁移至新规则") }
+
+    // MARK: - Pro / Subscription
+
+    static var proSectionTitle: String { String(localized: "pro.section.title", defaultValue: "订阅") }
+    static var proRequired: String { String(localized: "pro.required", defaultValue: "需要 Pro") }
+    static var proUnlockHint: String { String(localized: "pro.unlock.hint", defaultValue: "点击解锁全部功能") }
+    static var proPlanTitle: String { String(localized: "pro.plan.title", defaultValue: "SteveCFDNS Pro") }
+    static var proHeadline: String { String(localized: "pro.headline", defaultValue: "解锁全部高级功能") }
+    static var proSubheadline: String { String(localized: "pro.subheadline", defaultValue: "多账号、流量分析、小组件等") }
+    static var proActiveTitle: String { String(localized: "pro.active.title", defaultValue: "SteveCFDNS Pro") }
+    static var proLifetimeLabel: String { String(localized: "pro.lifetime.label", defaultValue: "终身有效") }
+    static var proManageSubscription: String { String(localized: "pro.manage.subscription", defaultValue: "管理订阅") }
+    static var proUpgradeTitle: String { String(localized: "pro.upgrade.title", defaultValue: "升级到 Pro") }
+    static var proUpgradeSubtitle: String { String(localized: "pro.upgrade.subtitle", defaultValue: "解锁多账号、分析等高级功能") }
+
+    static var proFeatureMultiAccount: String { String(localized: "pro.feature.multiAccount", defaultValue: "无限账号切换") }
+    static var proFeatureAnalytics: String { String(localized: "pro.feature.analytics", defaultValue: "流量数据分析与图表") }
+    static var proFeatureWidgets: String { String(localized: "pro.feature.widgets", defaultValue: "桌面小组件") }
+    static var proFeatureSiri: String { String(localized: "pro.feature.siri", defaultValue: "Siri 快捷指令") }
+    static var proFeatureFirewall: String { String(localized: "pro.feature.firewall", defaultValue: "防火墙与 WAF 管理") }
+    static var proFeatureBulkDNS: String { String(localized: "pro.feature.bulkDNS", defaultValue: "批量 DNS 导入/导出") }
+    static var proFeatureURLPurge: String { String(localized: "pro.feature.urlPurge", defaultValue: "URL 精准缓存清理") }
+    static var proFeatureTokenDiagnostics: String { String(localized: "pro.feature.tokenDiagnostics", defaultValue: "Token 权限诊断") }
+
+    static func proSaveBadge(_ percent: Int) -> String {
+        String(format: String(localized: "pro.save.badge", defaultValue: "省 %d%%"), percent)
+    }
+    static var proBestValue: String { String(localized: "pro.best.value", defaultValue: "最划算") }
+    static var proSubscribeNow: String { String(localized: "pro.subscribe.now", defaultValue: "立即订阅") }
+    static var proPurchaseLifetime: String { String(localized: "pro.purchase.lifetime", defaultValue: "一次买断") }
+    static var proMonthlyPlanName: String { String(localized: "pro.plan.monthly.name", defaultValue: "月度订阅") }
+    static var proYearlyPlanName: String { String(localized: "pro.plan.yearly.name", defaultValue: "年度订阅") }
+    static var proLifetimePlanName: String { String(localized: "pro.plan.lifetime.name", defaultValue: "终身版") }
+    static var proMonthlyPlanHint: String { String(localized: "pro.plan.monthly.hint", defaultValue: "每月自动续费，可随时取消") }
+    static var proYearlyPlanHint: String { String(localized: "pro.plan.yearly.hint", defaultValue: "每年自动续费，长期更划算") }
+    static var proLifetimePlanHint: String { String(localized: "pro.plan.lifetime.hint", defaultValue: "一次购买，永久解锁") }
+    static var proPlanDescriptionFallback: String { String(localized: "pro.plan.description.fallback", defaultValue: "订阅后立即解锁全部高级功能") }
+    static var proProductsLoadFailed: String { String(localized: "pro.products.load.failed", defaultValue: "加载可购买项目失败，请稍后重试。") }
+    static var proRestorePurchases: String { String(localized: "pro.restore.purchases", defaultValue: "恢复购买") }
+    static var proLegalFooter: String { String(localized: "pro.legal.footer", defaultValue: "订阅到期前 24 小时内自动续费，可随时在「设置 > Apple ID > 订阅」中管理或取消。") }
+    static var proTermsOfService: String { String(localized: "pro.terms.of.service", defaultValue: "服务条款") }
+    static var proPrivacyPolicy: String { String(localized: "pro.privacy.policy", defaultValue: "隐私政策") }
+    static var proCurrentPlan: String { String(localized: "pro.current.plan", defaultValue: "当前方案") }
+    static var proUpgradeable: String { String(localized: "pro.upgradeable", defaultValue: "可升级") }
+    static var proLifetimeUnlockAll: String { String(localized: "pro.lifetime.unlockAll", defaultValue: "终身解锁") }
+    static var proAllFeaturesUnlocked: String { String(localized: "pro.all.features.unlocked", defaultValue: "已解锁所有功能") }
+    static var proAllFeaturesUnlockedSubtitle: String { String(localized: "pro.all.features.unlocked.subtitle", defaultValue: "感谢您的支持！您已永久解锁全部 Pro 功能。") }
+    static var proUpgradeNow: String { String(localized: "pro.upgrade.now", defaultValue: "升级方案") }
+    static func proStartFreeTrial(_ days: Int) -> String {
+        String(format: String(localized: "pro.startFreeTrial", defaultValue: "开始 %d 天免费试用"), days)
+    }
+    static func proTrialBadge(_ days: Int) -> String {
+        String(format: String(localized: "pro.trial.badge", defaultValue: "%d 天免费"), days)
+    }
+    static var shortcutProRequired: String {
+        String(localized: "shortcuts.proRequired", defaultValue: "Siri 快捷指令需要 Pro 订阅，请先在 App 内订阅")
+    }
+    static var close: String { String(localized: "common.close", defaultValue: "关闭") }
+    static var done: String { String(localized: "common.done", defaultValue: "完成") }
+    
+    // MARK: - Localization Fixes
+    static var zoneExampleDomain: String { String(localized: "zone.exampleDomain", defaultValue: "请输入域名") }
+    static var aboutRowTitle: String { String(localized: "about.row.title", defaultValue: "关于 SteveCFDNS") }
+    static var aboutRowSubtitle: String { String(localized: "about.row.subtitle", defaultValue: "功能说明与隐私信息") }
+    static var separatorDot: String { String(localized: "common.separator.dot", defaultValue: "·") }
+    static var nonePlaceholder: String { String(localized: "common.none.placeholder", defaultValue: "–") }
+    static var commonOn: String { String(localized: "common.on", defaultValue: "开") }
+    static var commonOff: String { String(localized: "common.off", defaultValue: "关") }
+    static var zonePlanFree: String { String(localized: "zone.plan.free", defaultValue: "免费版") }
+
+    static var zoneStatusActive: String { String(localized: "zone.status.active", defaultValue: "已启用") }
+    static var zoneStatusPending: String { String(localized: "zone.status.pending", defaultValue: "待处理") }
+    static var zoneStatusInitializing: String { String(localized: "zone.status.initializing", defaultValue: "初始化中") }
+    static var zoneStatusMoved: String { String(localized: "zone.status.moved", defaultValue: "已迁移") }
+    static var zoneStatusDeleted: String { String(localized: "zone.status.deleted", defaultValue: "已删除") }
+    static var zoneStatusDeactivated: String { String(localized: "zone.status.deactivated", defaultValue: "已停用") }
+
+    // MARK: - Content Type Labels
+    static var contentTypeTextHTML: String { String(localized: "contentType.textHtml", defaultValue: "HTML") }
+    static var contentTypeTextPlain: String { String(localized: "contentType.textPlain", defaultValue: "纯文本") }
+    static var contentTypeApplicationJSON: String { String(localized: "contentType.applicationJson", defaultValue: "JSON") }
+    static var contentTypeTextXML: String { String(localized: "contentType.textXml", defaultValue: "XML") }
+
+    // MARK: - Security Level Labels
+    static var securityLevelOff: String { String(localized: "securityLevel.off", defaultValue: "Off") }
+    static var securityLevelEssentiallyOff: String { String(localized: "securityLevel.essentiallyOff", defaultValue: "Essentially Off") }
+    static var securityLevelUnderAttack: String { String(localized: "securityLevel.underAttack", defaultValue: "I'm Under Attack") }
+
+    // MARK: - SSL Mode Labels
+    static var sslModeOff: String { String(localized: "sslMode.off", defaultValue: "Off") }
+    static var sslModeFlexible: String { String(localized: "sslMode.flexible", defaultValue: "Flexible") }
+    static var sslModeFull: String { String(localized: "sslMode.full", defaultValue: "Full") }
+    static var sslModeStrict: String { String(localized: "sslMode.strict", defaultValue: "Strict") }
+    static var sslModeOriginPull: String { String(localized: "sslMode.originPull", defaultValue: "Origin Pull") }
+
+    // MARK: - Polish Mode Labels
+    static var polishModeOff: String { String(localized: "polishMode.off", defaultValue: "Off") }
+    static var polishModeLossless: String { String(localized: "polishMode.lossless", defaultValue: "Lossless") }
+    static var polishModeLossy: String { String(localized: "polishMode.lossy", defaultValue: "Lossy") }
+    static var polishModeWebP: String { String(localized: "polishMode.webp", defaultValue: "WebP") }
+
+    // MARK: - TLS Version Labels
+    static var tlsVersion10: String { String(localized: "tlsVersion.1.0", defaultValue: "TLS 1.0") }
+    static var tlsVersion11: String { String(localized: "tlsVersion.1.1", defaultValue: "TLS 1.1") }
+    static var tlsVersion12: String { String(localized: "tlsVersion.1.2", defaultValue: "TLS 1.2") }
+    static var tlsVersion13: String { String(localized: "tlsVersion.1.3", defaultValue: "TLS 1.3") }
+}
+
+extension L10n {
+    enum About {
+        private static var isChinese: Bool {
+            Locale.preferredLanguages.first?.hasPrefix("zh") == true
+        }
+
+        private static func localized(zh: String, en: String) -> String {
+            isChinese ? zh : en
+        }
+
+        static var title: String { localized(zh: "关于", en: "About") }
+        static var subtitle: String { localized(zh: "Cloudflare 管理工具", en: "Cloudflare Management Toolkit") }
+
+        static func version(_ version: String, _ build: String) -> String {
+            localized(zh: "版本 \(version) (\(build))", en: "Version \(version) (\(build))")
+        }
+
+        static var capabilities: String { localized(zh: "应用说明", en: "Capabilities") }
+        static var capabilityDNS: String { localized(zh: "DNS 记录管理", en: "DNS record management") }
+        static var capabilityDNSSubtitle: String { localized(zh: "A/AAAA/CNAME/TXT", en: "A/AAAA/CNAME/TXT") }
+        static var capabilityDNSDetail: String { localized(zh: "快速查看与编辑常见 DNS 记录类型，支持搜索、筛选和批量导入，适合日常运维和应急排障。", en: "Manage common DNS record types quickly with search, filters, and bulk import for daily operations and incident response.") }
+        static var capabilityDNSHighlight1: String { localized(zh: "按 Zone 快速筛选并编辑记录", en: "Filter and edit records by zone") }
+        static var capabilityDNSHighlight2: String { localized(zh: "支持导入并快速回滚", en: "Supports import with quick rollback") }
+        static var capabilitySSL: String { localized(zh: "SSL/TLS 设置", en: "SSL/TLS settings") }
+        static var capabilitySSLSubtitle: String { localized(zh: "证书与模式", en: "Certificates and mode") }
+        static var capabilitySSLDetail: String { localized(zh: "统一管理 SSL/TLS 模式与证书相关配置，减少控制台来回切换，提高配置一致性。", en: "Control SSL/TLS modes and certificate-related settings in one place to improve consistency and reduce dashboard context switching.") }
+        static var capabilitySSLHighlight1: String { localized(zh: "统一查看证书与模式状态", en: "Check certificate and mode status in one place") }
+        static var capabilitySSLHighlight2: String { localized(zh: "降低错误配置概率", en: "Reduce SSL misconfiguration risk") }
+        static var capabilityRules: String { localized(zh: "Rulesets 与 Phase Rules", en: "Rulesets and phase rules") }
+        static var capabilityRulesSubtitle: String { localized(zh: "表达式策略", en: "Expression policies") }
+        static var capabilityRulesDetail: String { localized(zh: "在可视化编辑与表达式编辑之间自由切换，覆盖多个 phase 的规则读取、创建与更新。", en: "Switch between visual and expression editors to read, create, and update rules across multiple phases.") }
+        static var capabilityRulesHighlight1: String { localized(zh: "可视化与表达式编辑双模式", en: "Visual and expression editing modes") }
+        static var capabilityRulesHighlight2: String { localized(zh: "支持多 phase 规则管理", en: "Manage rules across multiple phases") }
+        static var capabilityWorkers: String { localized(zh: "Workers 与 Snippets", en: "Workers and snippets") }
+        static var capabilityWorkersSubtitle: String { localized(zh: "边缘函数", en: "Edge compute") }
+        static var capabilityWorkersDetail: String { localized(zh: "快速查看 Workers 与 Snippets 相关信息，辅助定位边缘逻辑的发布与调试问题。", en: "Inspect Workers and Snippets data quickly to help diagnose edge logic deployment and debugging issues.") }
+        static var capabilityWorkersHighlight1: String { localized(zh: "聚焦边缘逻辑排障", en: "Focused edge logic troubleshooting") }
+        static var capabilityWorkersHighlight2: String { localized(zh: "提升发布回归定位效率", en: "Improve deployment regression diagnosis") }
+        static var capabilityAnalytics: String { localized(zh: "流量分析与运行日志", en: "Analytics and runtime logs") }
+        static var capabilityAnalyticsSubtitle: String { localized(zh: "趋势洞察", en: "Traffic insights") }
+        static var capabilityAnalyticsDetail: String { localized(zh: "提供近期流量趋势与应用日志上下文，便于将配置变更与指标波动进行关联分析。", en: "Correlate recent traffic trends with app-side logs to understand the impact of configuration changes.") }
+        static var capabilityAnalyticsHighlight1: String { localized(zh: "快速查看关键趋势", en: "Quickly inspect key trends") }
+        static var capabilityAnalyticsHighlight2: String { localized(zh: "关联日志定位问题", en: "Correlate logs to locate issues") }
+        static var capabilityPermission: String { localized(zh: "Token 权限检查与模板复制", en: "Token permission checks and template copy") }
+        static var capabilityPermissionSubtitle: String { localized(zh: "快速修复", en: "Fix in minutes") }
+        static var capabilityPermissionDetail: String { localized(zh: "自动识别缺失权限，生成可复制的人类可读清单与机器参数模板，缩短 Token 配置修复时间。", en: "Detect missing permissions and generate both human-readable and machine-parameter templates to speed up token fixes.") }
+        static var capabilityPermissionHighlight1: String { localized(zh: "自动识别缺失权限", en: "Detect missing permissions automatically") }
+        static var capabilityPermissionHighlight2: String { localized(zh: "一键复制修复模板", en: "Copy fix templates in one tap") }
+
+        static var openDocs: String { localized(zh: "查看官方文档", en: "Open docs") }
+        static var openDashboard: String { localized(zh: "打开 Cloudflare 控制台", en: "Open Cloudflare dashboard") }
+        static var detailOverview: String { localized(zh: "功能说明", en: "Overview") }
+        static var detailHighlights: String { localized(zh: "你可以做什么", en: "What you can do") }
+        static var detailActions: String { localized(zh: "相关入口", en: "Related actions") }
+
+        static var connect: String { localized(zh: "联系与支持", en: "Connect") }
+        static var specialThanks: String { localized(zh: "特别感谢", en: "Special Thanks") }
+        static var legal: String { localized(zh: "法律与隐私", en: "Legal") }
+        static var privacyPolicy: String { localized(zh: "隐私政策", en: "Privacy Policy") }
+        static var dataPolicy: String { localized(zh: "Token 使用 Keychain 本地存储；账户列表与权限检测快照仅保存在本机。", en: "Tokens are stored locally in Keychain. Account list and permission snapshots stay on-device.") }
+
+        static var followTwitter: String { localized(zh: "关注 Twitter", en: "Follow on Twitter") }
+        static var getUpdates: String { localized(zh: "获取最新动态", en: "Get product updates") }
+        static var joinTelegram: String { localized(zh: "加入 Telegram", en: "Join Telegram") }
+        static var chatCommunity: String { localized(zh: "加入社区讨论", en: "Join community chat") }
+        static var feedback: String { localized(zh: "意见反馈", en: "Feedback") }
+        static var sendEmail: String { localized(zh: "通过邮件联系开发者", en: "Send feedback by email") }
+
+        static var cloudflareAPIDesc: String { localized(zh: "DNS、Rulesets、Workers、Analytics 数据来源", en: "Backs DNS, Rulesets, Workers, and Analytics data") }
+        static var swiftuiDesc: String { localized(zh: "构建现代 iOS 原生界面与交互", en: "Powers modern native iOS UI and interactions") }
+        static var keychainDesc: String { localized(zh: "本地安全存储 Token", en: "Secure local token storage") }
+
+        static var madeBy: String { localized(zh: "由 Steve 用心打造", en: "Made with care by Steve Zhou") }
+        static var tapToShowLove: String { localized(zh: "点一下，送出一点爱", en: "Tap to send some love") }
     }
 }
