@@ -51,17 +51,22 @@ final class CloudflareAPIClientTests: XCTestCase {
                 httpVersion: nil,
                 headerFields: nil
             )!
-            return (response, Data("{\"success\":false,\"errors\":[],\"messages\":[],\"result\":null}".utf8))
+            return (
+                response,
+                Data("{\"success\":false,\"errors\":[{\"code\":9109,\"message\":\"Missing permission\"}],\"messages\":[],\"result\":null}".utf8)
+            )
         }
 
         do {
             let _: APIResponse<[Zone]> = try await client.request(.listZones(page: 1, perPage: 1))
             XCTFail("Expected forbidden error")
         } catch let error as APIError {
-            guard case .forbidden = error else {
+            guard case .forbidden(let errors) = error else {
                 XCTFail("Unexpected APIError: \(error)")
                 return
             }
+            XCTAssertEqual(errors.first?.code, 9109)
+            XCTAssertEqual(errors.first?.message, "Missing permission")
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
