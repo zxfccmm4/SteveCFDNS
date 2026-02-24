@@ -6,6 +6,7 @@ nonisolated enum LogExportFormat: String, CaseIterable, Sendable {
 }
 
 @Observable
+@MainActor
 final class LogsViewModel {
     private(set) var entries: [AppLogEntry] = []
     var levelFilter: AppLogLevel?

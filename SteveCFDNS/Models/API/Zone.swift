@@ -39,12 +39,12 @@ nonisolated enum ZoneStatus: String, Codable, Sendable, Hashable {
 
     var displayName: String {
         switch self {
-        case .active: "Active"
-        case .pending: "Pending"
-        case .initializing: "Initializing"
-        case .moved: "Moved"
-        case .deleted: "Deleted"
-        case .deactivated: "Deactivated"
+        case .active: "已启用"
+        case .pending: "待处理"
+        case .initializing: "初始化中"
+        case .moved: "已迁移"
+        case .deleted: "已删除"
+        case .deactivated: "已停用"
         }
     }
 

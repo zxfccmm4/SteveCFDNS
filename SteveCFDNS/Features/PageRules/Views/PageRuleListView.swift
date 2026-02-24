@@ -12,47 +12,79 @@ struct PageRuleListView: View {
     }
 
     var body: some View {
-        List {
-            if !viewModel.rules.isEmpty {
-                ForEach(viewModel.rules) { rule in
-                    PageRuleRowView(rule: rule)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                Task { await viewModel.deleteRule(rule) }
-                            } label: {
-                                Label(L10n.delete, systemImage: "trash")
-                            }
+        Group {
+            if viewModel.isPermissionDenied {
+                ContentUnavailableView(
+                    "权限不足",
+                    systemImage: "exclamationmark.shield",
+                    description: Text("当前 API Token 无 Page Rules 权限，请在 Cloudflare 中为 Token 添加相应权限。")
+                )
+            } else {
+                List {
+                    if !viewModel.rules.isEmpty {
+                        ForEach(viewModel.rules) { rule in
+                            PageRuleRowView(rule: rule)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) {
+                                        Task { await viewModel.deleteRule(rule) }
+                                    } label: {
+                                        Label(L10n.delete, systemImage: "trash")
+                                    }
+                                }
                         }
+                    }
+                    if viewModel.isLoading {
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                            Spacer()
+                        }
+                        .listRowSeparator(.hidden)
+                    }
                 }
-            }
+                .refreshable { await viewModel.refresh() }
+                .overlay {
+                    if !viewModel.isLoading && viewModel.rules.isEmpty {
+                        ContentUnavailableView(
+                            L10n.pageRulesEmpty,
+                            systemImage: "doc.text.magnifyingglass",
+                            description: Text(L10n.pageRulesEmptyHint)
+                        )
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 0) {
+                        if viewModel.showError {
+                            ErrorBannerView(
+                                message: viewModel.error?.localizedDescription ?? L10n.loadFailed,
+                                actionTitle: L10n.retry,
+                                action: { Task { await viewModel.loadRules() } },
+                                onDismiss: { viewModel.clearLoadError() }
+                            )
+                        }
 
-            if viewModel.isLoading {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                    Spacer()
+                        if viewModel.showDeleteError, let message = viewModel.deleteError {
+                            ErrorBannerView(
+                                message: message,
+                                actionTitle: nil,
+                                action: nil,
+                                onDismiss: { viewModel.clearActionError() }
+                            )
+                        }
+                    }
                 }
-                .listRowSeparator(.hidden)
             }
         }
         .navigationTitle(L10n.pageRulesTitle)
-        .refreshable { await viewModel.refresh() }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showAddRule = true
-                } label: {
-                    Image(systemName: "plus")
+            if !viewModel.isPermissionDenied {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showAddRule = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
                 }
-            }
-        }
-        .overlay {
-            if !viewModel.isLoading && viewModel.rules.isEmpty {
-                ContentUnavailableView(
-                    L10n.pageRulesEmpty,
-                    systemImage: "doc.text.magnifyingglass",
-                    description: Text(L10n.pageRulesEmptyHint)
-                )
             }
         }
         .sheet(isPresented: $showAddRule) {
@@ -66,27 +98,6 @@ struct PageRuleListView: View {
         .task {
             if viewModel.rules.isEmpty {
                 await viewModel.loadRules()
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
-                if viewModel.showError {
-                    ErrorBannerView(
-                        message: viewModel.error?.localizedDescription ?? L10n.loadFailed,
-                        actionTitle: L10n.retry,
-                        action: { Task { await viewModel.loadRules() } },
-                        onDismiss: { viewModel.clearLoadError() }
-                    )
-                }
-
-                if viewModel.showDeleteError, let message = viewModel.deleteError {
-                    ErrorBannerView(
-                        message: message,
-                        actionTitle: nil,
-                        action: nil,
-                        onDismiss: { viewModel.clearActionError() }
-                    )
-                }
             }
         }
     }
@@ -133,3 +144,14 @@ private struct PageRuleRowView: View {
         .accessibilityLabel(L10n.pageRulesA11y(rule.targetURL, rule.actionSummary, rule.isActive ? L10n.pageRulesEnabled : L10n.pageRulesDisabled))
     }
 }
+#Preview("Page Rules") {
+    NavigationStack {
+        PageRuleListView(
+            repository: PageRuleRepository(
+                apiClient: CloudflareAPIClient(),
+                zoneId: "preview-zone"
+            )
+        )
+    }
+}
+

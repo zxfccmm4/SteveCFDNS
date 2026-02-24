@@ -8,6 +8,7 @@ final class PageRuleListViewModel {
     var rules: [PageRule] { repository.rules }
     var isLoading: Bool { repository.isLoading }
     var error: Error? { repository.error }
+    var isPermissionDenied: Bool { repository.isPermissionDenied }
     var showError = false
     var deleteError: String?
     var showDeleteError = false
@@ -18,7 +19,7 @@ final class PageRuleListViewModel {
 
     func loadRules() async {
         await repository.fetchRules()
-        if repository.error != nil { showError = true }
+        if repository.error != nil && !repository.isPermissionDenied { showError = true }
     }
 
     func refresh() async {

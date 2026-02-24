@@ -7,9 +7,9 @@ final class SettingsViewModel {
 
     private(set) var userProfile: UserProfile?
     private(set) var isLoading = false
+    private(set) var profileUnavailableReason: String?
     var errorMessage: String?
     var showError = false
-    var showLogoutConfirm = false
 
     private let apiClient: CloudflareAPIClient
 
@@ -26,9 +26,14 @@ final class SettingsViewModel {
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            errorMessage = error.localizedDescription
-            showError = true
-            Task { await AppLogger.shared.error("settings", "load profile failed", details: error.localizedDescription) }
+            if case .forbidden = (error as? APIError) {
+                profileUnavailableReason = "当前 Token 无 User 读取权限，无法加载用户信息"
+                Task { await AppLogger.shared.warning("settings", "load profile skipped", details: "Token lacks User:Read permission") }
+            } else {
+                errorMessage = error.localizedDescription
+                showError = true
+                Task { await AppLogger.shared.error("settings", "load profile failed", details: error.localizedDescription) }
+            }
         }
         isLoading = false
     }

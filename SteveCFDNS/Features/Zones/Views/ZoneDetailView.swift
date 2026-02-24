@@ -7,6 +7,7 @@ struct ZoneDetailView: View {
     @State private var viewModel: ZoneDetailViewModel
     @State private var showPurgeConfirm = false
     @Environment(\.apiClient) private var apiClient
+    @Environment(StoreManager.self) private var storeManager
     private let repository: ZoneRepository
 
     init(zone: Zone, repository: ZoneRepository) {
@@ -71,7 +72,7 @@ struct ZoneDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(viewModel.zone.status.displayName)
                         .font(.headline)
-                    Text(viewModel.zone.plan?.name ?? "Free")
+                    Text(viewModel.zone.plan.map { localizedPlanName($0.name) } ?? L10n.zonePlanFree)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -137,56 +138,60 @@ struct ZoneDetailView: View {
                 }
             }
 
-            NavigationLink {
-                AnalyticsView(
-                    repository: AnalyticsRepository(apiClient: apiClient, zoneId: viewModel.zone.id)
-                )
-            } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.zoneAnalyticsTitle)
-                        Text(L10n.zoneAnalyticsDesc)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            ProGate {
+                NavigationLink {
+                    PhaseRulesListView(
+                        apiClient: apiClient,
+                        zoneId: viewModel.zone.id,
+                        phase: .firewallCustom
+                    )
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.zoneFirewallTitle)
+                            Text(L10n.zoneFirewallDesc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "shield.lefthalf.filled")
+                            .foregroundStyle(.red)
                     }
-                } icon: {
-                    Image(systemName: "chart.xyaxis.line")
-                        .foregroundStyle(.purple)
+                }
+            }
+
+            ProGate {
+                NavigationLink {
+                    AnalyticsView(
+                        repository: AnalyticsRepository(apiClient: apiClient, zoneId: viewModel.zone.id)
+                    )
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.zoneAnalyticsTitle)
+                            Text(L10n.zoneAnalyticsDesc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "chart.xyaxis.line")
+                            .foregroundStyle(.purple)
+                    }
                 }
             }
 
             NavigationLink {
-                PageRuleListView(
-                    repository: PageRuleRepository(apiClient: apiClient, zoneId: viewModel.zone.id)
-                )
+                RulesOverviewView(zoneId: viewModel.zone.id, apiClient: apiClient)
             } label: {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.pageRulesTitle)
-                        Text(L10n.zonePageRulesDesc)
+                        Text(L10n.zoneRulesTitle)
+                        Text(L10n.zoneRulesDesc)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: "arrow.triangle.branch")
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            NavigationLink {
-                FirewallListView(
-                    repository: FirewallRepository(apiClient: apiClient, zoneId: viewModel.zone.id)
-                )
-            } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.zoneFirewallTitle)
-                        Text(L10n.zoneFirewallDesc)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "shield.lefthalf.filled")
+                    Image(systemName: "checklist")
                         .foregroundStyle(.red)
                 }
             }
@@ -206,24 +211,6 @@ struct ZoneDetailView: View {
                 } icon: {
                     Image(systemName: "hammer")
                         .foregroundStyle(.indigo)
-                }
-            }
-
-            NavigationLink {
-                RulesetListView(
-                    repository: RulesetRepository(apiClient: apiClient, zoneId: viewModel.zone.id)
-                )
-            } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.zoneRulesetsTitle)
-                        Text(L10n.zoneRulesetsDesc)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .foregroundStyle(.mint)
                 }
             }
         }
@@ -297,6 +284,7 @@ struct ZoneDetailView: View {
             } label: {
                 Label(L10n.zonePurgeByURL, systemImage: "link.badge.plus")
             }
+            .requiresPro()
         } footer: {
             Text(L10n.zoneCacheFooter)
         }
@@ -349,6 +337,15 @@ struct ZoneDetailView: View {
         case .pending, .initializing: .orange
         case .moved: .blue
         case .deleted, .deactivated: .red
+        }
+    }
+
+    private func localizedPlanName(_ name: String) -> String {
+        switch name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "free", "free website":
+            return L10n.zonePlanFree
+        default:
+            return name
         }
     }
 }

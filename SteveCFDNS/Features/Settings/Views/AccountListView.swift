@@ -3,8 +3,14 @@ import SwiftUI
 struct AccountListView: View {
 
     @Environment(AuthManager.self) private var authManager
+    @Environment(StoreManager.self) private var storeManager
     @Environment(\.apiClient) private var apiClient
     @State private var showAddAccount = false
+    @State private var showPaywall = false
+    @State private var showLogoutConfirm = false
+    @State private var showEditNoteDialog = false
+    @State private var editingAccountId: String?
+    @State private var editLabelInput = ""
 
     var body: some View {
         List {
@@ -30,6 +36,15 @@ struct AccountListView: View {
                         }
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button {
+                            editingAccountId = account.id
+                            editLabelInput = account.label
+                            showEditNoteDialog = true
+                        } label: {
+                            Label(L10n.edit, systemImage: "pencil")
+                        }
+                        .tint(.blue)
+
                         if authManager.accounts.count > 1 {
                             Button(role: .destructive) {
                                 authManager.removeAccount(account.id)
@@ -43,12 +58,30 @@ struct AccountListView: View {
             } footer: {
                 Text(L10n.accountSwitchHint)
             }
+
+            Section {
+                Button(role: .destructive) {
+                    showLogoutConfirm = true
+                } label: {
+                    HStack {
+                        Spacer()
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                        Text(L10n.settingsLogout)
+                            .font(.headline)
+                        Spacer()
+                    }
+                }
+            }
         }
         .navigationTitle(L10n.settingsAccountManagement)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    showAddAccount = true
+                    if storeManager.isPro || authManager.accounts.count < 1 {
+                        showAddAccount = true
+                    } else {
+                        showPaywall = true
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -59,6 +92,28 @@ struct AccountListView: View {
                 AddAccountView {
                     showAddAccount = false
                 }
+            }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView()
+        }
+        .confirmationDialog(L10n.settingsLogoutConfirmTitle, isPresented: $showLogoutConfirm, titleVisibility: .visible) {
+            Button(L10n.settingsLogout, role: .destructive) {
+                authManager.logout()
+            }
+            Button(L10n.cancel, role: .cancel) {}
+        } message: {
+            Text(L10n.settingsLogoutConfirmMessage)
+        }
+        .alert(L10n.edit, isPresented: $showEditNoteDialog) {
+            TextField(L10n.accountNotePlaceholder, text: $editLabelInput)
+            Button(L10n.save) {
+                guard let accountId = editingAccountId else { return }
+                authManager.updateAccountLabel(accountId, label: editLabelInput)
+                editingAccountId = nil
+            }
+            Button(L10n.cancel, role: .cancel) {
+                editingAccountId = nil
             }
         }
     }

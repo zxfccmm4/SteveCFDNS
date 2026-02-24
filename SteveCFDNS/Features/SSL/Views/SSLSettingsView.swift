@@ -8,64 +8,74 @@ struct SSLSettingsView: View {
     }
 
     var body: some View {
-        List {
-            Section(L10n.sslCurrentMode) {
-                HStack {
-                    Text(viewModel.currentMode.displayName)
-                        .font(.headline)
-                    Spacer()
-                    if viewModel.isLoading || viewModel.isSaving {
-                        ProgressView()
-                    }
-                }
-                Text(viewModel.currentMode.descriptionText)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section(L10n.sslSwitchMode) {
-                ForEach(SSLMode.allCases) { mode in
-                    Button {
-                        Task { await viewModel.apply(mode: mode) }
-                    } label: {
+        Group {
+            if viewModel.isPermissionDenied {
+                ContentUnavailableView(
+                    "权限不足",
+                    systemImage: "exclamationmark.shield",
+                    description: Text(L10n.sslPermissionDeniedHint)
+                )
+            } else {
+                List {
+                    Section(L10n.sslCurrentMode) {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(mode.displayName)
-                                Text(mode.descriptionText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text(viewModel.currentMode.displayName)
+                                .font(.headline)
                             Spacer()
-                            if viewModel.currentMode == mode {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
+                            if viewModel.isLoading || viewModel.isSaving {
+                                ProgressView()
                             }
                         }
+                        Text(viewModel.currentMode.descriptionText)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(viewModel.isSaving || viewModel.currentMode == mode)
+                    Section(L10n.sslSwitchMode) {
+                        ForEach(SSLMode.allCases) { mode in
+                            Button {
+                                Task { await viewModel.apply(mode: mode) }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(mode.displayName)
+                                        Text(mode.descriptionText)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if viewModel.currentMode == mode {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.green)
+                                    }
+                                }
+                            }
+                            .disabled(viewModel.isSaving || viewModel.currentMode == mode)
+                        }
+                    }
+                    certificatePacksSection
+                }
+                .alert(L10n.sslUpdateSuccessTitle, isPresented: $viewModel.showSuccess) {
+                    Button(L10n.ok) {}
+                } message: {
+                    Text(L10n.sslUpdateSuccessMessage(viewModel.currentMode.displayName))
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if viewModel.showError, let message = viewModel.errorMessage {
+                        ErrorBannerView(
+                            message: message,
+                            actionTitle: L10n.retry,
+                            action: { Task { await viewModel.load() } },
+                            onDismiss: { viewModel.clearError() }
+                        )
+                    }
                 }
             }
-
-            certificatePacksSection
         }
         .navigationTitle(L10n.sslTitle)
         .task {
             await viewModel.load()
-            await viewModel.loadCertificatePacks()
-        }
-        .alert(L10n.sslUpdateSuccessTitle, isPresented: $viewModel.showSuccess) {
-            Button(L10n.ok) {}
-        } message: {
-            Text(L10n.sslUpdateSuccessMessage(viewModel.currentMode.displayName))
-        }
-        .safeAreaInset(edge: .bottom) {
-            if viewModel.showError, let message = viewModel.errorMessage {
-                ErrorBannerView(
-                    message: message,
-                    actionTitle: L10n.retry,
-                    action: { Task { await viewModel.load() } },
-                    onDismiss: { viewModel.clearError() }
-                )
+            if !viewModel.isPermissionDenied {
+                await viewModel.loadCertificatePacks()
             }
         }
     }

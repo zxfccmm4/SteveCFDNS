@@ -11,6 +11,14 @@ final class AnalyticsRepository {
     }
 
     func fetchSummary(rangeDays: Int) async throws -> ZoneAnalyticsSummary {
+        try await fetchSummaryInternal(rangeDays: rangeDays)
+    }
+
+    func fetchWidgetSummary24h() async throws -> ZoneAnalyticsSummary {
+        try await fetchSummaryInternal(rangeDays: 1)
+    }
+
+    private func fetchSummaryInternal(rangeDays: Int) async throws -> ZoneAnalyticsSummary {
         let untilDate = Date()
         let sinceDate = Calendar.current.date(byAdding: .day, value: -max(rangeDays, 1), to: untilDate) ?? untilDate
         let dayFormatter = DateFormatter()
@@ -80,15 +88,13 @@ final class AnalyticsRepository {
         let visitors = points.reduce(0) { $0 + $1.visitors }
         let bandwidth = points.reduce(0) { $0 + $1.bandwidth }
 
-        let summary = ZoneAnalyticsSummary(
+        return ZoneAnalyticsSummary(
             requests: requests,
             pageViews: pageViews,
             visitors: visitors,
             bandwidth: bandwidth,
             points: points
         )
-        WidgetDataSync.updateTrafficSnapshot(zoneId: zoneId, summary: summary)
-        return summary
     }
 }
 

@@ -9,6 +9,7 @@ final class SSLSettingsViewModel {
     private(set) var isSaving = false
     private(set) var certificatePacks: [CertificatePack] = []
     private(set) var isLoadingCerts = false
+    private(set) var isPermissionDenied = false
     var errorMessage: String?
     var showError = false
     var showSuccess = false
@@ -24,9 +25,14 @@ final class SSLSettingsViewModel {
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            errorMessage = error.localizedDescription
-            showError = true
-            Task { await AppLogger.shared.error("ssl", "load failed", details: error.localizedDescription) }
+            if case .forbidden = (error as? APIError) {
+                isPermissionDenied = true
+                Task { await AppLogger.shared.warning("ssl", "load blocked by permission", details: error.localizedDescription) }
+            } else {
+                errorMessage = error.localizedDescription
+                showError = true
+                Task { await AppLogger.shared.error("ssl", "load failed", details: error.localizedDescription) }
+            }
         }
         isLoading = false
     }

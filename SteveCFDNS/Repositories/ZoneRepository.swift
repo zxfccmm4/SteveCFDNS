@@ -14,25 +14,29 @@ final class ZoneRepository {
 
     private let apiClient: CloudflareAPIClient
     private let cacheManager: CacheManager
-    let cacheScopeKey: String?
+    private(set) var cacheScopeKey: String?
+    private(set) var allowedZoneIds: [String]?
 
     init(
         apiClient: CloudflareAPIClient,
         cacheManager: CacheManager,
-        cacheScopeKey: String? = nil
+        cacheScopeKey: String? = nil,
+        allowedZoneIds: [String]? = nil
     ) {
         self.apiClient = apiClient
         self.cacheManager = cacheManager
         self.cacheScopeKey = cacheScopeKey
+        self.allowedZoneIds = allowedZoneIds
     }
 
-    func fetchZones(page: Int = 1) async {
-        if page == 1,
+    func fetchZones(page: Int = 1, forceNetwork: Bool = false) async {
+        if page == 1, !forceNetwork,
            let cached = cacheManager.loadZones(scope: cacheScopeKey),
            !cached.isEmpty {
             zones = cached
             currentPage = 1
             totalPages = 1
+            syncWidgetZoneData()
             return
         }
 
@@ -43,11 +47,21 @@ final class ZoneRepository {
             let response: APIResponse<[Zone]> = try await apiClient.request(
                 .listZones(page: page, perPage: 50)
             )
+            var fetchedZones = response.result
+            // Filter zones by access scope
+            if let allowed = allowedZoneIds, !allowed.isEmpty {
+                // Fast path: use pre-resolved zone IDs from token introspection
+                fetchedZones = fetchedZones.filter { allowed.contains($0.id) }
+            } else if Self.shouldApplyDNSManageabilityFilter(allowedZoneIds: allowedZoneIds) {
+                // Optional strict path: probe each zone's DNS endpoint to check actual access
+                fetchedZones = await filterZonesByAccess(fetchedZones)
+            }
+
             if page == 1 {
-                zones = response.result
-                WidgetDataSync.updateZoneSnapshot(from: zones)
+                zones = fetchedZones
+                syncWidgetZoneData()
             } else {
-                zones.append(contentsOf: response.result)
+                zones.append(contentsOf: fetchedZones)
             }
             currentPage = response.resultInfo?.page ?? page
             totalPages = response.resultInfo?.totalPages ?? 1
@@ -62,6 +76,7 @@ final class ZoneRepository {
                 currentPage = 1
                 totalPages = 1
                 self.error = nil
+                syncWidgetZoneData()
             } else {
                 self.error = error
                 Task { await AppLogger.shared.error("zones", "fetch zones failed", details: error.localizedDescription) }
@@ -74,7 +89,13 @@ final class ZoneRepository {
     func refresh() async {
         currentPage = 1
         totalPages = 1
-        await fetchZones(page: 1)
+        await fetchZones(page: 1, forceNetwork: true)
+    }
+
+    func updateScope(_ newScope: String?, allowedZoneIds: [String]? = nil) {
+        cacheScopeKey = newScope
+        self.allowedZoneIds = allowedZoneIds
+        zones = []
     }
 
     func loadNextPageIfNeeded(currentZone: Zone) async {
@@ -113,6 +134,48 @@ final class ZoneRepository {
     func purgeCacheByURLs(zoneId: String, urls: [String]) async throws {
         let _: APIResponse<PurgeCacheResult> = try await apiClient.request(.purgeCacheByURLs(zoneId: zoneId, urls: urls))
         Task { await AppLogger.shared.info("zones", "purge cache by URLs", details: "\(urls.count) URLs") }
+    }
+
+    /// Probe each zone with a DNS read to determine if the token has management access.
+    /// Returns only zones where the DNS probe succeeds (HTTP 2xx).
+    private nonisolated func filterZonesByAccess(_ zones: [Zone]) async -> [Zone] {
+        guard !zones.isEmpty else { return [] }
+
+        return await withTaskGroup(of: (String, Bool).self, returning: [Zone].self) { group in
+            for zone in zones {
+                group.addTask { [apiClient] in
+                    do {
+                        try await apiClient.requestProbe(
+                            .listDNSRecords(zoneId: zone.id, page: 1, perPage: 1)
+                        )
+                        return (zone.id, true)
+                    } catch {
+                        return (zone.id, false)
+                    }
+                }
+            }
+
+            var accessibleIds = Set<String>()
+            for await (zoneId, hasAccess) in group {
+                if hasAccess {
+                    accessibleIds.insert(zoneId)
+                }
+            }
+
+            return zones.filter { accessibleIds.contains($0.id) }
+        }
+    }
+
+    private func syncWidgetZoneData() {
+        guard let accountId = cacheScopeKey ?? zones.first?.account.id else { return }
+        let fallbackLabel = zones.first?.account.name ?? "Cloudflare"
+        WidgetDataSync.syncZoneCatalog(accountId: accountId, accountLabel: fallbackLabel, zones: zones)
+        WidgetDataSync.syncZoneStatus(accountId: accountId, zones: zones)
+    }
+
+    nonisolated static func shouldApplyDNSManageabilityFilter(allowedZoneIds: [String]?) -> Bool {
+        guard allowedZoneIds == nil else { return false }
+        return ZoneListPreferences.filterByDNSManageabilityEnabled
     }
 }
 

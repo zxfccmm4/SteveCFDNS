@@ -6,6 +6,7 @@ final class PageRuleRepository {
     private(set) var rules: [PageRule] = []
     private(set) var isLoading = false
     private(set) var error: Error?
+    private(set) var isPermissionDenied = false
 
     private let apiClient: CloudflareAPIClient
     let zoneId: String
@@ -24,8 +25,13 @@ final class PageRuleRepository {
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            self.error = error
-            Task { await AppLogger.shared.error("pagerules", "fetch failed", details: error.localizedDescription) }
+            if case .forbidden = (error as? APIError) {
+                isPermissionDenied = true
+                Task { await AppLogger.shared.warning("pagerules", "fetch blocked by permission", details: error.localizedDescription) }
+            } else {
+                self.error = error
+                Task { await AppLogger.shared.error("pagerules", "fetch failed", details: error.localizedDescription) }
+            }
         }
         isLoading = false
     }
