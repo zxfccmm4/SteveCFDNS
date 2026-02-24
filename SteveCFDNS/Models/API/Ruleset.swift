@@ -14,6 +14,35 @@ nonisolated struct Ruleset: Codable, Identifiable, Sendable {
         case lastUpdated = "last_updated"
     }
 
+    init(
+        id: String,
+        name: String,
+        description: String?,
+        kind: String,
+        phase: String,
+        rules: [RulesetRule],
+        lastUpdated: Date?
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.kind = kind
+        self.phase = phase
+        self.rules = rules
+        self.lastUpdated = lastUpdated
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        kind = try container.decode(String.self, forKey: .kind)
+        phase = try container.decode(String.self, forKey: .phase)
+        rules = try container.decodeIfPresent([RulesetRule].self, forKey: .rules) ?? []
+        lastUpdated = try container.decodeIfPresent(Date.self, forKey: .lastUpdated)
+    }
+
     var ruleCount: Int { rules.count }
 }
 
@@ -31,6 +60,38 @@ nonisolated struct RulesetRule: Codable, Identifiable, Sendable {
         case id, action, expression, description, enabled, position
         case actionParameters = "action_parameters"
         case lastUpdated = "last_updated"
+    }
+
+    init(
+        id: String,
+        action: String,
+        expression: String,
+        description: String?,
+        enabled: Bool,
+        actionParameters: [String: RulesetJSONValue]?,
+        position: RulesetRulePosition?,
+        lastUpdated: Date?
+    ) {
+        self.id = id
+        self.action = action
+        self.expression = expression
+        self.description = description
+        self.enabled = enabled
+        self.actionParameters = actionParameters
+        self.position = position
+        self.lastUpdated = lastUpdated
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        action = try container.decode(String.self, forKey: .action)
+        expression = try container.decode(String.self, forKey: .expression)
+        description = try container.decodeIfPresent(String.self, forKey: .description)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        actionParameters = try container.decodeIfPresent([String: RulesetJSONValue].self, forKey: .actionParameters)
+        position = try container.decodeIfPresent(RulesetRulePosition.self, forKey: .position)
+        lastUpdated = try container.decodeIfPresent(Date.self, forKey: .lastUpdated)
     }
 }
 
@@ -102,12 +163,6 @@ nonisolated struct RulesetCreateBody: Codable, Sendable {
     let kind: String
     let phase: String
     let rules: [RulesetRuleCreateBody]
-}
-
-nonisolated struct RulesetUpdateBody: Codable, Sendable {
-    let name: String
-    let description: String?
-    let rules: [RulesetRuleUpdateBody]
 }
 
 nonisolated struct RulesetRuleCreateBody: Codable, Sendable {
