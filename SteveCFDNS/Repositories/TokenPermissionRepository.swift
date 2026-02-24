@@ -5,237 +5,1013 @@ nonisolated enum TokenCapabilityStatus: String, Sendable {
     case denied
     case skipped
     case failed
+    case unverified
 }
 
 nonisolated struct TokenCapabilityResult: Identifiable, Sendable {
     let id: String
     let title: String
+    let module: TokenCapabilityModule
     let status: TokenCapabilityStatus
     let detail: String
-    let suggestedPermission: String?
+    let checkMode: CapabilityCheckMode
+    let requiredPermissions: [CloudflarePermission]
+    let evidenceEndpoint: String?
+    let evidenceSourceURL: String
+
+    var suggestedPermission: String? {
+        guard !requiredPermissions.isEmpty else { return nil }
+        let values = requiredPermissions.map(\.humanReadable)
+        return values.joined(separator: " / ")
+    }
 }
 
 @MainActor
 final class TokenPermissionRepository {
 
-    private let apiClient: CloudflareAPIClient
+    nonisolated struct Dependencies: Sendable {
+        let verifyToken: @Sendable () async throws -> TokenVerifyResult
+        let getTokenDetails: @Sendable (_ tokenId: String) async throws -> TokenDetails
+        let listZones: @Sendable () async throws -> [Zone]
+        let listAccounts: @Sendable () async throws -> [Account]
+        let requestProbe: @Sendable (_ endpoint: APIEndpoint) async throws -> Void
+    }
+
+    private struct EvaluationContext: Sendable {
+        var zoneId: String?
+        var accountId: String?
+    }
+
+    private enum ForbiddenDiagnosis {
+        case missingPermission
+        case planLimited
+        case unknown
+    }
+
+    private let dependencies: Dependencies
+    private(set) var lastDetectedZoneId: String?
+    private(set) var lastDetectedAccountId: String?
 
     init(apiClient: CloudflareAPIClient) {
-        self.apiClient = apiClient
+        self.dependencies = .live(apiClient: apiClient)
+    }
+
+    init(dependencies: Dependencies) {
+        self.dependencies = dependencies
     }
 
     func runChecks() async -> [TokenCapabilityResult] {
-        var results: [TokenCapabilityResult] = []
-        var firstZone: Zone?
-        var accountId: String?
+        lastDetectedZoneId = nil
+        lastDetectedAccountId = nil
 
-        do {
-            let response: APIResponse<[Zone]> = try await apiClient.request(.listZones(page: 1, perPage: 1))
-            firstZone = response.result.first
-            accountId = firstZone?.account.id
-            results.append(.init(
-                id: "zones.read",
-                title: "Zone 列表读取",
-                status: .granted,
-                detail: "可以读取 Zone 列表",
-                suggestedPermission: "Zone - Zone - Read"
-            ))
-        } catch {
-            results.append(mapError(
-                id: "zones.read",
-                title: "Zone 列表读取",
-                error: error,
-                suggestedPermission: "Zone - Zone - Read"
-            ))
+        var resultsByID: [String: TokenCapabilityResult] = [:]
+
+        let verifyResult = await runVerifyProbe()
+        resultsByID[verifyResult.result.id] = verifyResult.result
+
+        let tokenDetailsOutcome = await loadTokenDetails(using: verifyResult.tokenID)
+        if let tokenDetailsResult = tokenDetailsOutcome.capabilityResult {
+            resultsByID[tokenDetailsResult.id] = tokenDetailsResult
         }
 
-        do {
-            let response: APIResponse<[Account]> = try await apiClient.request(.listAccounts)
-            if accountId == nil {
-                accountId = response.result.first?.id
-            }
-            results.append(.init(
-                id: "accounts.read",
-                title: "Account 列表读取",
-                status: .granted,
-                detail: "可以读取账户列表",
-                suggestedPermission: "Account - Account Settings - Read"
-            ))
-        } catch {
-            results.append(mapError(
-                id: "accounts.read",
-                title: "Account 列表读取",
-                error: error,
-                suggestedPermission: "Account - Account Settings - Read"
-            ))
-        }
+        let zoneFetchOutcome = await fetchZonesCapability()
+        resultsByID[zoneFetchOutcome.result.id] = zoneFetchOutcome.result
 
-        guard let zone = firstZone else {
-            results.append(contentsOf: skippedZoneScopedChecks())
-            results.append(skippedWorkersCheck())
-            return results
-        }
+        let accountFetchOutcome = await fetchAccountsCapability()
+        resultsByID[accountFetchOutcome.result.id] = accountFetchOutcome.result
 
-        do {
-            let _: APIResponse<[DNSRecord]> = try await apiClient.request(
-                .listDNSRecords(zoneId: zone.id, page: 1, perPage: 1, type: nil)
+        let context = makeEvaluationContext(
+            tokenDetails: tokenDetailsOutcome.details,
+            zones: zoneFetchOutcome.zones,
+            accounts: accountFetchOutcome.accounts
+        )
+        lastDetectedZoneId = context.zoneId
+        lastDetectedAccountId = context.accountId
+
+        for spec in CloudflarePermissionCatalog.capabilities {
+            if resultsByID[spec.id] != nil { continue }
+            let result = await evaluateCapability(
+                spec,
+                context: context,
+                tokenDetails: tokenDetailsOutcome.details,
+                tokenDetailsAvailable: tokenDetailsOutcome.available,
+                tokenDetailsError: tokenDetailsOutcome.error
             )
-            results.append(.init(
-                id: "dns.read",
-                title: "DNS 记录读取",
-                status: .granted,
-                detail: "可以读取 DNS 记录",
-                suggestedPermission: "Zone - DNS - Read"
-            ))
-        } catch {
-            results.append(mapError(
-                id: "dns.read",
-                title: "DNS 记录读取",
-                error: error,
-                suggestedPermission: "Zone - DNS - Read"
-            ))
+            resultsByID[spec.id] = result
         }
 
-        do {
-            let _: APIResponse<SSLSettingResult> = try await apiClient.request(.getSSLSetting(zoneId: zone.id))
-            results.append(.init(
-                id: "ssl.read",
-                title: "SSL 设置读取",
-                status: .granted,
-                detail: "可以读取 SSL 设置",
-                suggestedPermission: "Zone - SSL and Certificates - Read"
-            ))
-        } catch {
-            results.append(mapError(
-                id: "ssl.read",
-                title: "SSL 设置读取",
-                error: error,
-                suggestedPermission: "Zone - SSL and Certificates - Read"
-            ))
-        }
-
-        do {
-            let _: APIResponse<[FirewallRule]> = try await apiClient.request(.listFirewallRules(zoneId: zone.id))
-            results.append(.init(
-                id: "firewall.read",
-                title: "防火墙规则读取",
-                status: .granted,
-                detail: "可以读取防火墙规则",
-                suggestedPermission: "Zone - Firewall Services - Read"
-            ))
-        } catch {
-            results.append(mapError(
-                id: "firewall.read",
-                title: "防火墙规则读取",
-                error: error,
-                suggestedPermission: "Zone - Firewall Services - Read"
-            ))
-        }
-
-        if let accountId {
-            do {
-                let _: APIResponse<[WorkerScript]> = try await apiClient.request(.listWorkers(accountId: accountId))
-                results.append(.init(
-                    id: "workers.read",
-                    title: "Workers 脚本读取",
-                    status: .granted,
-                    detail: "可以读取 Workers 脚本",
-                    suggestedPermission: "Account - Workers Scripts - Read"
-                ))
-            } catch {
-                results.append(mapError(
-                    id: "workers.read",
-                    title: "Workers 脚本读取",
-                    error: error,
-                    suggestedPermission: "Account - Workers Scripts - Read"
-                ))
+        var ordered: [TokenCapabilityResult] = []
+        for spec in CloudflarePermissionCatalog.capabilities {
+            if let result = resultsByID[spec.id] {
+                ordered.append(result)
             }
-        } else {
-            results.append(skippedWorkersCheck())
+        }
+        return ordered
+    }
+
+    private func runVerifyProbe() async -> (result: TokenCapabilityResult, tokenID: String?) {
+        let spec = capabilitySpec(for: "auth.token.verify")
+        do {
+            let verify = try await dependencies.verifyToken()
+            let status: TokenCapabilityStatus = verify.status.lowercased() == "active" ? .granted : .failed
+            let detail = verify.status.lowercased() == "active"
+                ? "Token 状态为 active。"
+                : "Token 状态为 \(verify.status)。"
+            return (
+                TokenCapabilityResult(
+                    id: spec.id,
+                    title: spec.title,
+                    module: spec.module,
+                    status: status,
+                    detail: detail,
+                    checkMode: spec.checkMode,
+                    requiredPermissions: spec.requiredAnyOf,
+                    evidenceEndpoint: "/user/tokens/verify",
+                    evidenceSourceURL: spec.sourceURL
+                ),
+                verify.id
+            )
+        } catch {
+            return (
+                mapErrorToResult(
+                    spec,
+                    error: error,
+                    evidenceEndpoint: "/user/tokens/verify",
+                    defaultDetail: "无法验证 Token。"
+                ),
+                nil
+            )
+        }
+    }
+
+    private func loadTokenDetails(using tokenId: String?) async -> (
+        details: TokenDetails?,
+        available: Bool,
+        error: Error?,
+        capabilityResult: TokenCapabilityResult?
+    ) {
+        let spec = capabilitySpec(for: "auth.token.details")
+        guard let tokenId, !tokenId.isEmpty else {
+            let result = TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .unverified,
+                detail: "未获取到 Token ID，写权限项将标记为未校验。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: "/user/tokens/{token_id}",
+                evidenceSourceURL: spec.sourceURL
+            )
+            return (nil, false, nil, result)
         }
 
         do {
-            let summary = try await AnalyticsRepository(apiClient: apiClient, zoneId: zone.id).fetchSummary(rangeDays: 1)
-            let value = Int(summary.requests)
-            results.append(.init(
-                id: "analytics.read",
-                title: "Analytics 读取",
-                status: .granted,
-                detail: "可以读取流量数据（24h 请求: \(value)）",
-                suggestedPermission: "Zone - Zone Analytics - Read"
-            ))
+            let details = try await dependencies.getTokenDetails(tokenId)
+            if tokenDetailsHasPermissionNames(details) {
+                let result = TokenCapabilityResult(
+                    id: spec.id,
+                    title: spec.title,
+                    module: spec.module,
+                    status: .granted,
+                    detail: "已读取 Token 明细，可对写权限执行静态强校验。",
+                    checkMode: spec.checkMode,
+                    requiredPermissions: spec.requiredAnyOf,
+                    evidenceEndpoint: "/user/tokens/{token_id}",
+                    evidenceSourceURL: spec.sourceURL
+                )
+                return (details, true, nil, result)
+            }
+
+            let result = TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .unverified,
+                detail: "Token 明细未返回可用的 permission groups（通常需补充 API Tokens Write），写权限将标记为未校验。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: "/user/tokens/{token_id}",
+                evidenceSourceURL: spec.sourceURL
+            )
+            return (details, false, nil, result)
         } catch {
-            results.append(mapError(
-                id: "analytics.read",
-                title: "Analytics 读取",
+            let fallback = mapErrorToResult(
+                spec,
                 error: error,
-                suggestedPermission: "Zone - Zone Analytics - Read"
-            ))
+                evidenceEndpoint: "/user/tokens/{token_id}",
+                defaultDetail: "无法读取 Token 明细。"
+            )
+            let result = TokenCapabilityResult(
+                id: fallback.id,
+                title: fallback.title,
+                module: fallback.module,
+                status: .unverified,
+                detail: "当前 Token 无法读取明细（通常需补充 API Tokens Read/Write），写权限将标记为未校验。",
+                checkMode: fallback.checkMode,
+                requiredPermissions: fallback.requiredPermissions,
+                evidenceEndpoint: fallback.evidenceEndpoint,
+                evidenceSourceURL: fallback.evidenceSourceURL
+            )
+            return (nil, false, error, result)
+        }
+    }
+
+    private func tokenDetailsHasPermissionNames(_ tokenDetails: TokenDetails) -> Bool {
+        guard let policies = tokenDetails.policies, !policies.isEmpty else {
+            return false
         }
 
-        return results
+        for policy in policies {
+            guard let groups = policy.permissionGroups, !groups.isEmpty else { continue }
+            if groups.contains(where: { group in
+                guard let name = group.name?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+                    return false
+                }
+                return !name.isEmpty
+            }) {
+                return true
+            }
+        }
+
+        return false
     }
 
-    private func skippedZoneScopedChecks() -> [TokenCapabilityResult] {
-        [
-            .init(id: "dns.read", title: "DNS 记录读取", status: .skipped, detail: "当前账户下没有可用 Zone，无法检测该能力", suggestedPermission: "Zone - DNS - Read"),
-            .init(id: "ssl.read", title: "SSL 设置读取", status: .skipped, detail: "当前账户下没有可用 Zone，无法检测该能力", suggestedPermission: "Zone - SSL and Certificates - Read"),
-            .init(id: "firewall.read", title: "防火墙规则读取", status: .skipped, detail: "当前账户下没有可用 Zone，无法检测该能力", suggestedPermission: "Zone - Firewall Services - Read"),
-            .init(id: "analytics.read", title: "Analytics 读取", status: .skipped, detail: "当前账户下没有可用 Zone，无法检测该能力", suggestedPermission: "Zone - Zone Analytics - Read"),
-        ]
+    private func fetchZonesCapability() async -> (result: TokenCapabilityResult, zones: [Zone]) {
+        let spec = capabilitySpec(for: "zones.read")
+        do {
+            let zones = try await dependencies.listZones()
+            let detail = "可读取 Zone 列表（共 \(zones.count) 个）。"
+            let result = TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .granted,
+                detail: detail,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: "/zones",
+                evidenceSourceURL: spec.sourceURL
+            )
+            return (result, zones)
+        } catch {
+            return (
+                mapErrorToResult(
+                    spec,
+                    error: error,
+                    evidenceEndpoint: "/zones",
+                    defaultDetail: "无法读取 Zone 列表。"
+                ),
+                []
+            )
+        }
     }
 
-    private func skippedWorkersCheck() -> TokenCapabilityResult {
-        .init(
-            id: "workers.read",
-            title: "Workers 脚本读取",
-            status: .skipped,
-            detail: "未找到 Account ID，无法检测该能力",
-            suggestedPermission: "Account - Workers Scripts - Read"
+    private func fetchAccountsCapability() async -> (result: TokenCapabilityResult, accounts: [Account]) {
+        let spec = capabilitySpec(for: "accounts.read")
+        do {
+            let accounts = try await dependencies.listAccounts()
+            let detail = "可读取 Account 列表（共 \(accounts.count) 个）。"
+            let result = TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .granted,
+                detail: detail,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: "/accounts",
+                evidenceSourceURL: spec.sourceURL
+            )
+            return (result, accounts)
+        } catch {
+            return (
+                mapErrorToResult(
+                    spec,
+                    error: error,
+                    evidenceEndpoint: "/accounts",
+                    defaultDetail: "无法读取 Account 列表。"
+                ),
+                []
+            )
+        }
+    }
+
+    private func evaluateCapability(
+        _ spec: CloudflareCapabilitySpec,
+        context: EvaluationContext,
+        tokenDetails: TokenDetails?,
+        tokenDetailsAvailable: Bool,
+        tokenDetailsError: Error?
+    ) async -> TokenCapabilityResult {
+        switch spec.checkMode {
+        case .probe:
+            return await evaluateProbeOnly(spec, context: context)
+        case .tokenDetails:
+            return evaluateTokenDetailsOnly(
+                spec,
+                context: context,
+                tokenDetails: tokenDetails,
+                tokenDetailsAvailable: tokenDetailsAvailable,
+                tokenDetailsError: tokenDetailsError
+            )
+        case .hybrid:
+            if let probeResult = await evaluateProbeIfPossible(spec, context: context) {
+                return probeResult
+            }
+            return evaluateTokenDetailsOnly(
+                spec,
+                context: context,
+                tokenDetails: tokenDetails,
+                tokenDetailsAvailable: tokenDetailsAvailable,
+                tokenDetailsError: tokenDetailsError
+            )
+        }
+    }
+
+    private func evaluateProbeOnly(_ spec: CloudflareCapabilitySpec, context: EvaluationContext) async -> TokenCapabilityResult {
+        guard let probeResult = await evaluateProbeIfPossible(spec, context: context) else {
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .skipped,
+                detail: "缺少运行态上下文（Zone/Account），未执行探测。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: nil,
+                evidenceSourceURL: spec.sourceURL
+            )
+        }
+        return probeResult
+    }
+
+    private func evaluateTokenDetailsOnly(
+        _ spec: CloudflareCapabilitySpec,
+        context: EvaluationContext,
+        tokenDetails: TokenDetails?,
+        tokenDetailsAvailable: Bool,
+        tokenDetailsError: Error?
+    ) -> TokenCapabilityResult {
+        guard !spec.requiredAnyOf.isEmpty else {
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .granted,
+                detail: "该能力无额外权限要求。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: nil,
+                evidenceSourceURL: spec.sourceURL
+            )
+        }
+
+        guard tokenDetailsAvailable, let tokenDetails else {
+            let detail: String
+            if let apiError = tokenDetailsError as? APIError {
+                if case .forbidden = apiError {
+                    detail = "未读取到 Token 明细（缺少 API Tokens Read/Write），该权限项未强校验。"
+                } else {
+                    detail = "Token 明细不可用，该权限项未强校验。"
+                }
+            } else {
+                detail = "Token 明细不可用，该权限项未强校验。"
+            }
+
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .unverified,
+                detail: detail,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: "/user/tokens/{token_id}",
+                evidenceSourceURL: spec.sourceURL
+            )
+        }
+
+        let satisfied = spec.requiredAnyOf.contains {
+            hasPermission($0, in: tokenDetails, context: context)
+        }
+
+        if satisfied {
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .granted,
+                detail: "Token 明细显示已包含该能力所需权限。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: "/user/tokens/{token_id}",
+                evidenceSourceURL: spec.sourceURL
+            )
+        }
+
+        return TokenCapabilityResult(
+            id: spec.id,
+            title: spec.title,
+            module: spec.module,
+            status: .denied,
+            detail: "Token 明细中未发现该能力所需权限。",
+            checkMode: spec.checkMode,
+            requiredPermissions: spec.requiredAnyOf,
+            evidenceEndpoint: "/user/tokens/{token_id}",
+            evidenceSourceURL: spec.sourceURL
         )
     }
 
-    private func mapError(
-        id: String,
-        title: String,
+    private func evaluateProbeIfPossible(
+        _ spec: CloudflareCapabilitySpec,
+        context: EvaluationContext
+    ) async -> TokenCapabilityResult? {
+        guard let probe = spec.probe else { return nil }
+        guard let endpoint = endpoint(for: probe, context: context) else { return nil }
+
+        do {
+            try await dependencies.requestProbe(endpoint)
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .granted,
+                detail: "探测接口返回成功。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: endpoint.path,
+                evidenceSourceURL: spec.sourceURL
+            )
+        } catch {
+            if let mapped = mapProbeError(spec: spec, probe: probe, error: error, endpoint: endpoint.path) {
+                return mapped
+            }
+            return mapErrorToResult(
+                spec,
+                error: error,
+                evidenceEndpoint: endpoint.path,
+                defaultDetail: "探测接口失败。"
+            )
+        }
+    }
+
+    private func endpoint(for probe: CapabilityProbe, context: EvaluationContext) -> APIEndpoint? {
+        switch probe {
+        case .verifyToken:
+            return .verifyToken
+        case .listZones:
+            return .listZones(page: 1, perPage: 1)
+        case .listAccounts:
+            return .listAccounts
+        case .getUserProfile:
+            return .getUserProfile
+        case .zoneDNSRead:
+            guard let zoneId = context.zoneId else { return nil }
+            return .listDNSRecords(zoneId: zoneId, page: 1, perPage: 1, type: nil)
+        case .zoneSSLRead:
+            guard let zoneId = context.zoneId else { return nil }
+            return .getSSLSetting(zoneId: zoneId)
+        case .zoneRulesetsRead:
+            guard let zoneId = context.zoneId else { return nil }
+            return .listRulesets(zoneId: zoneId)
+        case .zonePageRulesRead:
+            guard let zoneId = context.zoneId else { return nil }
+            return .listPageRules(zoneId: zoneId)
+        case .zonePhaseRead(let phase):
+            guard let zoneId = context.zoneId else { return nil }
+            return .getPhaseRuleset(zoneId: zoneId, phase: phase)
+        case .accountWorkersRead:
+            guard let accountId = context.accountId else { return nil }
+            return .listWorkers(accountId: accountId)
+        case .zoneAnalyticsRead:
+            guard let zoneId = context.zoneId else { return nil }
+            return .getZoneAnalytics(zoneId: zoneId, since: nil, until: nil)
+        }
+    }
+
+    private func mapProbeError(
+        spec: CloudflareCapabilitySpec,
+        probe: CapabilityProbe,
         error: Error,
-        suggestedPermission: String
+        endpoint: String
+    ) -> TokenCapabilityResult? {
+        guard let apiError = error as? APIError else { return nil }
+
+        switch apiError {
+        case .forbidden:
+            return buildProbeForbiddenResult(
+                spec: spec,
+                probe: probe,
+                endpoint: endpoint,
+                apiError: apiError
+            )
+        case .serverError(let statusCode, _) where statusCode == 403:
+            return buildProbeForbiddenResult(
+                spec: spec,
+                probe: probe,
+                endpoint: endpoint,
+                apiError: apiError
+            )
+        case .unauthorized:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .failed,
+                detail: "探测接口返回 401，Token 无效或已过期。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: endpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        case .notFound:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .skipped,
+                detail: "探测接口返回 404，当前资源或能力不可用。",
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: endpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        case .serverError(let statusCode, _):
+            if statusCode == 400 || statusCode == 405 {
+                return TokenCapabilityResult(
+                    id: spec.id,
+                    title: spec.title,
+                    module: spec.module,
+                    status: .skipped,
+                    detail: "探测接口返回 \(statusCode)，当前套餐或 phase 可能不支持。",
+                    checkMode: spec.checkMode,
+                    requiredPermissions: spec.requiredAnyOf,
+                    evidenceEndpoint: endpoint,
+                    evidenceSourceURL: spec.sourceURL
+                )
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private func mapErrorToResult(
+        _ spec: CloudflareCapabilitySpec,
+        error: Error,
+        evidenceEndpoint: String?,
+        defaultDetail: String
     ) -> TokenCapabilityResult {
         if let apiError = error as? APIError {
             switch apiError {
             case .forbidden:
-                return .init(
-                    id: id,
-                    title: title,
-                    status: .denied,
-                    detail: "权限不足，请补充对应 API Token 权限",
-                    suggestedPermission: suggestedPermission
-                )
+                return buildGeneralForbiddenResult(spec: spec, evidenceEndpoint: evidenceEndpoint, apiError: apiError)
+            case .serverError(let statusCode, _) where statusCode == 403:
+                return buildGeneralForbiddenResult(spec: spec, evidenceEndpoint: evidenceEndpoint, apiError: apiError)
             case .unauthorized:
-                return .init(
-                    id: id,
-                    title: title,
+                return TokenCapabilityResult(
+                    id: spec.id,
+                    title: spec.title,
+                    module: spec.module,
                     status: .failed,
-                    detail: "Token 无效或已过期",
-                    suggestedPermission: suggestedPermission
+                    detail: "接口返回 401，Token 无效或已过期。",
+                    checkMode: spec.checkMode,
+                    requiredPermissions: spec.requiredAnyOf,
+                    evidenceEndpoint: evidenceEndpoint,
+                    evidenceSourceURL: spec.sourceURL
                 )
             default:
-                return .init(
-                    id: id,
-                    title: title,
+                return TokenCapabilityResult(
+                    id: spec.id,
+                    title: spec.title,
+                    module: spec.module,
                     status: .failed,
                     detail: apiError.localizedDescription,
-                    suggestedPermission: suggestedPermission
+                    checkMode: spec.checkMode,
+                    requiredPermissions: spec.requiredAnyOf,
+                    evidenceEndpoint: evidenceEndpoint,
+                    evidenceSourceURL: spec.sourceURL
                 )
             }
         }
 
-        return .init(
-            id: id,
-            title: title,
+        return TokenCapabilityResult(
+            id: spec.id,
+            title: spec.title,
+            module: spec.module,
             status: .failed,
-            detail: error.localizedDescription,
-            suggestedPermission: suggestedPermission
+            detail: defaultDetail + " " + error.localizedDescription,
+            checkMode: spec.checkMode,
+            requiredPermissions: spec.requiredAnyOf,
+            evidenceEndpoint: evidenceEndpoint,
+            evidenceSourceURL: spec.sourceURL
+        )
+    }
+
+    private func buildProbeForbiddenResult(
+        spec: CloudflareCapabilitySpec,
+        probe: CapabilityProbe,
+        endpoint: String,
+        apiError: APIError
+    ) -> TokenCapabilityResult {
+        let diagnosis = diagnoseForbidden(from: apiError)
+        let suffix = cloudflareErrorHint(from: apiError)
+
+        switch diagnosis {
+        case .planLimited:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .skipped,
+                detail: "探测接口返回 403，判定为套餐/产品限制（非 Token 权限缺失）。" + suffix,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: endpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        case .missingPermission:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .denied,
+                detail: "探测接口返回 403，判定为缺少对应权限。" + suffix,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: endpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        case .unknown:
+            if case .zonePhaseRead = probe {
+                return TokenCapabilityResult(
+                    id: spec.id,
+                    title: spec.title,
+                    module: spec.module,
+                    status: .skipped,
+                    detail: "探测接口返回 403，可能是套餐/产品限制或权限不足（已避免误报，标记为跳过）。" + suffix,
+                    checkMode: spec.checkMode,
+                    requiredPermissions: spec.requiredAnyOf,
+                    evidenceEndpoint: endpoint,
+                    evidenceSourceURL: spec.sourceURL
+                )
+            }
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .denied,
+                detail: "探测接口返回 403，可能是缺权限，也可能是套餐/产品限制，请结合 Cloudflare 面板确认。" + suffix,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: endpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        }
+    }
+
+    private func buildGeneralForbiddenResult(
+        spec: CloudflareCapabilitySpec,
+        evidenceEndpoint: String?,
+        apiError: APIError
+    ) -> TokenCapabilityResult {
+        let diagnosis = diagnoseForbidden(from: apiError)
+        let suffix = cloudflareErrorHint(from: apiError)
+
+        switch diagnosis {
+        case .planLimited:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .skipped,
+                detail: "接口返回 403，判定为套餐/产品限制（非 Token 权限缺失）。" + suffix,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: evidenceEndpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        case .missingPermission:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .denied,
+                detail: "接口返回 403，判定为缺少该能力权限。" + suffix,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: evidenceEndpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        case .unknown:
+            return TokenCapabilityResult(
+                id: spec.id,
+                title: spec.title,
+                module: spec.module,
+                status: .denied,
+                detail: "接口返回 403，可能是缺权限，也可能是套餐/产品限制，请结合 Cloudflare 面板确认。" + suffix,
+                checkMode: spec.checkMode,
+                requiredPermissions: spec.requiredAnyOf,
+                evidenceEndpoint: evidenceEndpoint,
+                evidenceSourceURL: spec.sourceURL
+            )
+        }
+    }
+
+    private func diagnoseForbidden(from apiError: APIError) -> ForbiddenDiagnosis {
+        let details = forbiddenDetails(from: apiError)
+        guard !details.isEmpty else { return .unknown }
+
+        let text = details
+            .map(\.message)
+            .joined(separator: " ")
+            .lowercased()
+
+        let permissionKeywords = [
+            "permission",
+            "permissions",
+            "not authorized",
+            "forbidden",
+            "access denied",
+            "missing scope",
+            "token",
+            "insufficient privilege",
+        ]
+
+        let planKeywords = [
+            "plan",
+            "not available on your plan",
+            "not available for your plan",
+            "entitled",
+            "subscription",
+            "upgrade",
+            "enterprise",
+            "add-on",
+            "addon",
+            "feature not enabled",
+            "not enabled",
+            "package",
+            "product is not enabled",
+            "unavailable for this zone",
+            "套餐",
+            "计划",
+            "未开通",
+            "未启用",
+            "升级",
+            "企业版",
+            "订阅",
+        ]
+
+        let hasPermissionSignal = permissionKeywords.contains { text.contains($0) }
+        let hasPlanSignal = planKeywords.contains { text.contains($0) }
+
+        if hasPlanSignal && !hasPermissionSignal {
+            return .planLimited
+        }
+        if hasPermissionSignal && !hasPlanSignal {
+            return .missingPermission
+        }
+        if hasPlanSignal && hasPermissionSignal {
+            return .unknown
+        }
+
+        return .unknown
+    }
+
+    private func forbiddenDetails(from apiError: APIError) -> [APIErrorDetail] {
+        switch apiError {
+        case .forbidden(let errors):
+            return errors
+        case .serverError(let statusCode, let errors) where statusCode == 403:
+            return errors
+        default:
+            return []
+        }
+    }
+
+    private func cloudflareErrorHint(from apiError: APIError) -> String {
+        let details = forbiddenDetails(from: apiError)
+        guard let first = details.first else { return "" }
+        let message = first.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return "" }
+        return "（Cloudflare: \(message) · code \(first.code)）"
+    }
+
+    private func makeEvaluationContext(tokenDetails: TokenDetails?, zones: [Zone], accounts: [Account]) -> EvaluationContext {
+        let tokenScope = extractScopeCandidates(from: tokenDetails)
+
+        let zoneByID = Dictionary(uniqueKeysWithValues: zones.map { ($0.id.lowercased(), $0) })
+        let accountIDs = Set(accounts.map { $0.id.lowercased() })
+
+        let zoneId: String?
+        if let tokenZoneID = tokenScope.zoneIDs.first(where: { zoneByID[$0] != nil }),
+           let zone = zoneByID[tokenZoneID] {
+            zoneId = zone.id
+        } else if let tokenZoneID = tokenScope.zoneIDs.first {
+            zoneId = tokenZoneID
+        } else {
+            zoneId = zones.first?.id
+        }
+
+        let accountId: String?
+        if let tokenAccountID = tokenScope.accountIDs.first(where: { accountIDs.contains($0) }),
+           let account = accounts.first(where: { $0.id.lowercased() == tokenAccountID }) {
+            accountId = account.id
+        } else if let tokenAccountID = tokenScope.accountIDs.first {
+            accountId = tokenAccountID
+        } else if let zoneId,
+                  let zoneAccountID = zones.first(where: { $0.id.caseInsensitiveCompare(zoneId) == .orderedSame })?.account.id {
+            accountId = zoneAccountID
+        } else {
+            accountId = accounts.first?.id ?? zones.first?.account.id
+        }
+
+        return EvaluationContext(zoneId: zoneId, accountId: accountId)
+    }
+
+    private func extractScopeCandidates(from tokenDetails: TokenDetails?) -> (zoneIDs: [String], accountIDs: [String]) {
+        guard let tokenDetails else { return ([], []) }
+
+        var zoneIDs: [String] = []
+        var accountIDs: [String] = []
+
+        for policy in tokenDetails.policies ?? [] {
+            if policy.effect?.lowercased() == "deny" {
+                continue
+            }
+
+            for key in (policy.resources ?? [:]).keys {
+                let tokens = key.lowercased().split(separator: ".").map(String.init)
+                guard !tokens.isEmpty else { continue }
+
+                if let zoneIndex = tokens.firstIndex(of: "zone"), zoneIndex + 1 < tokens.count {
+                    let zoneValue = tokens[zoneIndex + 1]
+                    if zoneValue != "*", !zoneIDs.contains(zoneValue) {
+                        zoneIDs.append(zoneValue)
+                    }
+                }
+
+                if let accountIndex = tokens.firstIndex(of: "account"), accountIndex + 1 < tokens.count {
+                    let accountValue = tokens[accountIndex + 1]
+                    if accountValue != "*", accountValue != "zone", !accountIDs.contains(accountValue) {
+                        accountIDs.append(accountValue)
+                    }
+                }
+            }
+        }
+
+        return (zoneIDs, accountIDs)
+    }
+
+    private func hasPermission(
+        _ required: CloudflarePermission,
+        in tokenDetails: TokenDetails,
+        context: EvaluationContext
+    ) -> Bool {
+        for policy in tokenDetails.policies ?? [] {
+            if policy.effect?.lowercased() == "deny" {
+                continue
+            }
+
+            let groups = policy.permissionGroups ?? []
+            let matchesName = groups.contains { group in
+                guard let groupName = group.name else { return false }
+                return required.matches(permissionName: groupName)
+            }
+
+            if !matchesName {
+                continue
+            }
+            let resources = Array((policy.resources ?? [:]).keys)
+            if resources.isEmpty {
+                return true
+            }
+
+            var scopeMatched = false
+            switch required.scope {
+            case .user:
+                scopeMatched = true
+            case .account:
+                scopeMatched = resourceKeys(resources, containAccount: context.accountId)
+            case .zone:
+                scopeMatched = resourceKeys(resources, containZone: context.zoneId, accountID: context.accountId)
+                if !scopeMatched, context.zoneId != nil {
+                    scopeMatched = resourceKeys(resources, containZone: nil, accountID: context.accountId)
+                }
+            }
+
+            if scopeMatched {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func resourceKeys(_ keys: [String], containZone zoneID: String?, accountID: String?) -> Bool {
+        let normalized = keys.map { $0.lowercased() }
+
+        if normalized.contains("*") {
+            return true
+        }
+
+        if let zoneID {
+            let zoneID = zoneID.lowercased()
+            let zoneTarget = "com.cloudflare.api.account.zone.\(zoneID)"
+            if normalized.contains(where: { key in
+                key == zoneTarget
+                    || key.contains("account.zone.*")
+                    || key.contains(".zone.*")
+                    || key.contains(".zone.\(zoneID)")
+            }) {
+                return true
+            }
+        } else if normalized.contains(where: { key in
+            key.contains("account.zone.*")
+                || key.contains(".zone.*")
+                || key.hasPrefix("com.cloudflare.api.account.zone.")
+                || key.contains(".zone.")
+        }) {
+            return true
+        }
+
+        // Some policies scope to account-level resources and implicitly cover all zones in that account.
+        return resourceKeys(keys, containAccount: accountID)
+    }
+
+    private func resourceKeys(_ keys: [String], containAccount accountID: String?) -> Bool {
+        let normalized = keys.map { $0.lowercased() }
+
+        if normalized.contains("*") {
+            return true
+        }
+
+        guard let accountID else {
+            return normalized.contains { key in
+                if key.contains("account.*") || key.contains(".account.*") || key.hasSuffix(".*") {
+                    return true
+                }
+                if key.hasPrefix("com.cloudflare.api.account.") && !key.contains(".zone.") {
+                    return true
+                }
+                if key.contains(".account.") && !key.contains(".zone.") {
+                    return true
+                }
+                return false
+            }
+        }
+
+        let normalizedAccountID = accountID.lowercased()
+        let target = "com.cloudflare.api.account.\(normalizedAccountID)"
+        return normalized.contains {
+            $0 == target
+                || $0.contains("account.*")
+                || $0.contains(".account.*")
+                || $0.contains("account.\(normalizedAccountID)")
+        }
+    }
+
+    private func capabilitySpec(for id: String) -> CloudflareCapabilitySpec {
+        if let spec = CloudflarePermissionCatalog.capabilities.first(where: { $0.id == id }) {
+            return spec
+        }
+
+        return CloudflareCapabilitySpec(
+            id: id,
+            title: id,
+            module: .auth,
+            checkMode: .hybrid,
+            requiredAnyOf: [],
+            probe: nil,
+            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+            description: id
+        )
+    }
+
+}
+
+private extension TokenPermissionRepository.Dependencies {
+    static func live(apiClient: CloudflareAPIClient) -> Self {
+        Self(
+            verifyToken: {
+                let response: APIResponse<TokenVerifyResult> = try await apiClient.request(.verifyToken)
+                return response.result
+            },
+            getTokenDetails: { tokenId in
+                let response: APIResponse<TokenDetails> = try await apiClient.request(.getTokenDetails(tokenId: tokenId))
+                return response.result
+            },
+            listZones: {
+                let response: APIResponse<[Zone]> = try await apiClient.request(.listZones(page: 1, perPage: 50))
+                return response.result
+            },
+            listAccounts: {
+                let response: APIResponse<[Account]> = try await apiClient.request(.listAccounts)
+                return response.result
+            },
+            requestProbe: { endpoint in
+                try await apiClient.requestProbe(endpoint)
+            }
         )
     }
 }
