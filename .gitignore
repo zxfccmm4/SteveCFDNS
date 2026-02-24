@@ -1,0 +1,17 @@
+# Xcode build artifacts
+build/
+DerivedData/
+
+# Xcode user-specific
+*.xcuserstate
+*.xcuserdatad/
+xcuserdata/
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Swift Package Manager
+.build/
+Packages/
