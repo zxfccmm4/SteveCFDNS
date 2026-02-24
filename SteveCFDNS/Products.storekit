@@ -1,0 +1,172 @@
+{
+  "identifier" : "8A3C5D2E-1F4B-4A7C-9E6D-3B8F0C2A1D5E",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "34.99",
+      "familyShareable" : false,
+      "internalID" : "F1A2B3C4-D5E6-7890-ABCD-EF1234567890",
+      "localizations" : [
+        {
+          "description" : "一次买断，永久解锁所有 Pro 功能",
+          "displayName" : "终身买断",
+          "locale" : "zh_CN"
+        },
+        {
+          "description" : "One-time purchase, unlock all Pro features forever",
+          "displayName" : "Lifetime",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "pro_lifetime",
+      "referenceName" : "Pro Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6744073498",
+    "_developerTeamID" : "XXXXXXXXXX",
+    "_failTransactionsEnabled" : false,
+    "_lastVerificationError" : "",
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Load Products"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Purchase"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Verification"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Store Sync"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Subscription Status"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "App Transaction"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Manage Subscriptions Sheet"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Refund Request Sheet"
+      },
+      {
+        "current" : null,
+        "enabled" : false,
+        "name" : "Offer Code Redeem Sheet"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "A1B2C3D4-E5F6-7890-1234-567890ABCDEF",
+      "localizations" : [
+
+      ],
+      "name" : "SteveCFDNS Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "2.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "A1111111-B222-C333-D444-E55555555555",
+          "introductoryOffer" : {
+            "internalID" : "MONTHLY_INTRO_001",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P3D"
+          },
+          "localizations" : [
+            {
+              "description" : "每月自动续费，可随时取消",
+              "displayName" : "月订阅",
+              "locale" : "zh_CN"
+            },
+            {
+              "description" : "Auto-renews monthly, cancel anytime",
+              "displayName" : "Monthly",
+              "locale" : "en_US"
+            }
+          ],
+           "productID" : "pro_monthly_sub",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro Monthly",
+          "subscriptionGroupID" : "A1B2C3D4-E5F6-7890-1234-567890ABCDEF",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "12.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "B2222222-C333-D444-E555-F66666666666",
+          "introductoryOffer" : {
+            "internalID" : "YEARLY_INTRO_001",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P7D"
+          },
+          "localizations" : [
+            {
+              "description" : "每年自动续费，比月订阅省约 64%",
+              "displayName" : "年订阅",
+              "locale" : "zh_CN"
+            },
+            {
+              "description" : "Auto-renews yearly, save ~64% vs monthly",
+              "displayName" : "Yearly",
+              "locale" : "en_US"
+            }
+          ],
+           "productID" : "pro_yearly_sub",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro Yearly",
+          "subscriptionGroupID" : "A1B2C3D4-E5F6-7890-1234-567890ABCDEF",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}
