@@ -1,625 +1,302 @@
-import StoreKit
+import AssistantUI
 import SwiftUI
 
-// MARK: - Settings View
+enum SettingsZoomSource: Hashable {
+    case accountHero
+}
 
 struct SettingsView: View {
 
     @Environment(AuthManager.self) private var authManager
-    @Environment(StoreManager.self) private var storeManager
     @Environment(\.apiClient) private var apiClient
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ZoneListPreferences.filterByDNSManageabilityKey) private var zoneFilterByDNSEnabled = ZoneListPreferences.defaultFilterByDNSManageability
+    @AppStorage(ZoneListPreferences.showExpirationInListKey) private var zoneListShowExpirationInList = ZoneListPreferences.defaultShowExpirationInList
+    @AppStorage(DNSRecordPreferences.showSuggestionsKey) private var dnsSuggestionsEnabled = DNSRecordPreferences.defaultShowSuggestions
     @State private var viewModel: SettingsViewModel?
-    @State private var isAppearing = false
-    @State private var isTokenRevealed = false
-    @State private var tokenRevealTask: Task<Void, Never>?
-    @State private var showPaywall = false
-    @State private var showManageSubscription = false
+    @Namespace private var zoomNamespace
 
     var body: some View {
-        ZStack {
-            // Background
-            Color(uiColor: .systemGroupedBackground)
-                .ignoresSafeArea()
-            
-            // Subtle ambient light for iOS 26 feel
-            GeometryReader { proxy in
-                Circle()
-                    .fill(Color.blue.opacity(0.05))
-                    .frame(width: 400, height: 400)
-                    .blur(radius: 100)
-                    .offset(x: -100, y: -150)
-            }
-            
-            ScrollView {
-                VStack(spacing: 24) {
-                    profileSection
-                        .opacity(isAppearing ? 1 : 0)
-                        .offset(y: transitionOffset(20))
-
-                    subscriptionSection
-                        .opacity(isAppearing ? 1 : 0)
-                        .offset(y: transitionOffset(25))
-
-                    tokenSection
-                        .opacity(isAppearing ? 1 : 0)
-                        .offset(y: transitionOffset(30))
-                    
-                    debugSection
-                        .opacity(isAppearing ? 1 : 0)
-                        .offset(y: transitionOffset(50))
-
-                    aboutSection
-                        .opacity(isAppearing ? 1 : 0)
-                        .offset(y: transitionOffset(40))
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 40)
-            }
-            .adaptiveScrollEdge()
+        Form {
+            accountHeroSection
+            securitySection
+            SettingsAIAssistantSection()
+            preferencesSections
+            aboutSection
+            #if DEBUG
+            debugSection
+            #endif
         }
         .navigationTitle(L10n.settingsTitle)
-        .navigationBarTitleDisplayMode(.large)
+        .platformNavigationTitleDisplayModeLarge()
+        .adaptiveToolbarMinimization()
+        .refreshable {
+            await viewModel?.loadProfile(force: true)
+        }
         .task {
             if viewModel == nil {
                 viewModel = SettingsViewModel(apiClient: apiClient)
             }
             await viewModel?.loadProfile()
-            withAnimation(appearanceAnimation) {
-                isAppearing = true
-            }
         }
-        .onDisappear {
-            tokenRevealTask?.cancel()
-            tokenRevealTask = nil
-            isTokenRevealed = false
-        }
-        .alert(L10n.error, isPresented: binding(for: \.showError)) {
-            Button(L10n.ok) {}
-        } message: {
-            Text(viewModel?.errorMessage ?? "")
-        }
-
-    }
-
-    // MARK: - Profile
-
-    private var profileSection: some View {
-        VStack(spacing: 16) {
-            sectionHeader(L10n.settingsAccountInfo)
-            
-            GlassContainer {
-                if let profile = viewModel?.userProfile {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 20) {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color(red: 0.42, green: 0.45, blue: 0.48),
-                                            Color(red: 0.26, green: 0.28, blue: 0.31)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 64, height: 64)
-                                .overlay(
-                                    Image("cloudflare")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .padding(13)
-                                )
-                                .shadow(color: .black.opacity(0.14), radius: 8, x: 0, y: 4)
-                            
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(profile.displayName)
-                                    .font(.title3.weight(.bold))
-                                    .foregroundStyle(.primary)
-                                
-                                HStack(spacing: 6) {
-                                    Image(systemName: "envelope.fill")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                    Text(profile.email)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            
-                            Spacer()
-                        }
-                        .padding(20)
-                        
-                        Divider()
-
-                        HStack(spacing: 12) {
-                            Text(L10n.settingsTwoFactor)
-                                .font(.callout.weight(.medium))
-                                .foregroundStyle(.primary)
-
-                            Spacer()
-
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(profile.twoFactorEnabled ? Color.green.opacity(0.75) : Color.secondary.opacity(0.65))
-                                    .frame(width: 6, height: 6)
-                                Text(profile.twoFactorEnabled ? L10n.settingsStatusEnabled : L10n.settingsStatusDisabled)
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(profile.twoFactorEnabled ? Color.green.opacity(0.82) : Color.secondary)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill((profile.twoFactorEnabled ? Color.green : Color.secondary).opacity(0.11))
-                            )
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .background(Color.secondary.opacity(0.03))
-                    }
-                } else if viewModel?.isLoading == true {
-                    HStack {
-                        Spacer()
-                        ProgressView()
-                            .padding(30)
-                        Spacer()
-                    }
-                } else if let reason = viewModel?.profileUnavailableReason {
-                    VStack(spacing: 8) {
-                        Image(systemName: "lock.shield")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                        Text(reason)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(30)
-                } else {
-                    ContentUnavailableView("No Profile", systemImage: "person.slash")
-                        .padding(30)
-                }
-            }
+        .onChange(of: authManager.currentAccountId) {
+            reloadProfile()
         }
     }
 
-    // MARK: - Subscription
+    // MARK: - Account Hero
 
-    private var subscriptionSection: some View {
-        VStack(spacing: 16) {
-            sectionHeader(L10n.proSectionTitle)
+    private var fallbackAccountTitle: String {
+        authManager.tokenLabel ?? "Cloudflare Account"
+    }
 
-            GlassContainer {
-                VStack(spacing: 0) {
-                    if storeManager.isPro {
-                        // Pro active state
-                        Button {
-                            showPaywall = true
-                            HapticFeedback.light()
-                        } label: {
-                            HStack(spacing: 16) {
-                                Circle()
-                                    .fill(Color.orange.opacity(0.1))
-                                    .frame(width: 32, height: 32)
-                                    .overlay(
-                                        Image(systemName: "crown.fill")
-                                            .font(.caption)
-                                            .foregroundStyle(.orange)
-                                    )
+    private var accountSummary: String {
+        "\(L10n.settingsAccountManagement) · \(L10n.settingsAccountCount(authManager.accounts.count))"
+    }
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L10n.proActiveTitle)
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
-
-                                    if storeManager.isLifetime {
-                                        Text(L10n.proLifetimeLabel)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    } else if let sub = storeManager.currentSubscription {
-                                        Text(localizedSubscriptionName(for: sub))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-
-                                Spacer()
-
-                                Text("PRO")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        Capsule()
-                                            .fill(LinearGradient(
-                                                colors: [.orange, .yellow],
-                                                startPoint: .leading,
-                                                endPoint: .trailing
-                                            ))
-                                    )
-
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding()
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(GlassButtonStyle())
-
-                        if !storeManager.isLifetime {
-                            Divider().padding(.leading, 50)
-
-                            Button {
-                                showManageSubscription = true
-                            } label: {
-                                GlassRowLabel(
-                                    icon: "creditcard.fill",
-                                    color: .blue,
-                                    title: L10n.proManageSubscription
-                                )
-                            }
-                            .buttonStyle(GlassButtonStyle())
-                        }
-                    } else {
-                        // Free user — upgrade prompt
-                        Button {
-                            showPaywall = true
-                            HapticFeedback.light()
-                        } label: {
-                            HStack(spacing: 16) {
-                                Circle()
-                                    .fill(Color.yellow.opacity(0.1))
-                                    .frame(width: 32, height: 32)
-                                    .overlay(
-                                        Image(systemName: "crown.fill")
-                                            .font(.caption)
-                                            .foregroundStyle(.yellow)
-                                    )
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L10n.proUpgradeTitle)
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Text(L10n.proUpgradeSubtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding()
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(GlassButtonStyle())
-                    }
-                }
-            }
+    private var profileContent: SettingsProfileRow.Content {
+        guard let viewModel, !viewModel.isLoading else {
+            return .loading(title: fallbackAccountTitle)
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView()
+        if let profile = viewModel.userProfile {
+            return .profile(profile, accountSummary: accountSummary)
         }
-        .manageSubscriptionsSheet(isPresented: $showManageSubscription)
+        return .fallback(title: fallbackAccountTitle, subtitle: accountSummary)
     }
 
-    // MARK: - Token
-
-    private var tokenSection: some View {
-        VStack(spacing: 16) {
-            sectionHeader(L10n.settingsTokenInfo)
-            
-            GlassContainer {
-                VStack(spacing: 0) {
-                    // Account Management Link
-                    NavigationLink {
-                        AccountListView()
-                    } label: {
-                        GlassRowLabel(
-                            icon: "person.2.fill",
-                            color: .indigo,
-                            title: L10n.settingsAccountManagement,
-                            subtitle: L10n.settingsAccountCount(authManager.accounts.count)
-                        )
-                    }
-                    .buttonStyle(GlassButtonStyle())
-
-                    Divider().padding(.leading, 50)
-
-                    
-                    if let label = authManager.tokenLabel {
-                        InfoRow(icon: "tag.fill", color: .purple, label: L10n.settingsCurrentAccount, value: label)
-                        Divider().padding(.leading, 50)
-                    }
-                    
-                    if let masked = authManager.maskedToken {
-                        InfoRow(
-                            icon: "key.fill",
-                            color: .gray,
-                            label: L10n.settingsToken,
-                            value: isTokenRevealed ? (authManager.currentToken() ?? masked) : masked,
-                            note: L10n.settingsTokenHoldToReveal,
-                            isMonospaced: true
-                        )
-                        .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: 0.8) {
-                            revealTokenTemporarily()
-                        }
-                    }
-
-                    Divider().padding(.leading, 50)
-
-                    Toggle(isOn: $zoneFilterByDNSEnabled) {
-                        HStack(spacing: 16) {
-                            Circle()
-                                .fill(Color.cyan.opacity(0.1))
-                                .frame(width: 32, height: 32)
-                                .overlay(
-                                    Image(systemName: "line.3.horizontal.decrease.circle.fill")
-                                        .font(.caption)
-                                        .foregroundStyle(.cyan)
-                                )
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L10n.settingsZoneFilterToggleTitle)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                Text(L10n.settingsZoneFilterToggleSubtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .toggleStyle(.switch)
-                    .tint(.cyan)
-                    .accessibilityHint(L10n.settingsZoneFilterToggleSubtitle)
-
-                    Divider().padding(.leading, 50)
-
-                    NavigationLink {
-                        TokenPermissionCheckView(apiClient: apiClient)
-                    } label: {
-                        GlassRowLabel(
-                            icon: "checkmark.shield.fill",
-                            color: .teal,
-                            title: L10n.permissionCheck,
-                            subtitle: L10n.permissionCheckSubtitle
-                        )
-                    }
-                    .buttonStyle(GlassButtonStyle())
-                }
-            }
+    private var profileFooterMessage: String? {
+        guard let viewModel, !viewModel.isLoading, viewModel.userProfile == nil else { return nil }
+        if viewModel.showError, let message = viewModel.errorMessage {
+            return message
         }
+        return viewModel.profileUnavailableReason
     }
 
-    // MARK: - About
-
-    private var aboutSection: some View {
-        VStack(spacing: 16) {
-            sectionHeader(L10n.settingsAbout)
-            
-            GlassContainer {
-                VStack(spacing: 0) {
-                    InfoRow(icon: "info.circle.fill", color: .blue, label: L10n.settingsVersion, value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
-                    Divider().padding(.leading, 50)
-                    InfoRow(icon: "hammer.fill", color: .orange, label: L10n.settingsBuild, value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
-                    Divider().padding(.leading, 50)
-
-                    NavigationLink {
-                        AboutView()
-                    } label: {
-                        GlassRowLabel(icon: "sparkles.rectangle.stack", color: .blue, title: L10n.aboutRowTitle, subtitle: L10n.aboutRowSubtitle)
-                    }
-                    .buttonStyle(GlassButtonStyle())
-                    Divider().padding(.leading, 50)
-
-                  
-                }
-            }
-        }
-    }
-
-    private var debugSection: some View {
-        VStack(spacing: 16) {
-            sectionHeader(L10n.settingsDebug)
-            
-            GlassContainer {
-                NavigationLink {
-                    LogsView()
-                } label: {
-                    GlassRowLabel(icon: "doc.text.fill", color: .gray, title: L10n.settingsLogs)
-                }
-                .buttonStyle(GlassButtonStyle())
-            }
-        }
-    }
-
-    // MARK: - Components
-    
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.bold))
-            .textCase(.uppercase)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 8)
-    }
-
-    // MARK: - Helpers
-
-    private func binding(for keyPath: WritableKeyPath<SettingsViewModel, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { viewModel?[keyPath: keyPath] ?? false },
-            set: { viewModel?[keyPath: keyPath] = $0 }
-        )
-    }
-
-    private var appearanceAnimation: Animation {
-        reduceMotion ? .linear(duration: 0.01) : .spring(duration: 0.6, bounce: 0.3)
-    }
-
-    private func transitionOffset(_ value: CGFloat) -> CGFloat {
-        if reduceMotion { return 0 }
-        return isAppearing ? 0 : value
-    }
-
-    private func localizedSubscriptionName(for product: Product) -> String {
-        switch product.id {
-        case StoreManager.proMonthlyID: L10n.proMonthlyPlanName
-        case StoreManager.proYearlyID: L10n.proYearlyPlanName
-        default: product.displayName
-        }
-    }
-
-    private func revealTokenTemporarily() {
-        tokenRevealTask?.cancel()
-        isTokenRevealed = true
-
-        tokenRevealTask = Task {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                isTokenRevealed = false
-            }
-        }
-    }
-}
-
-// MARK: - Subviews
-
-struct GlassContainer<Content: View>: View {
-    let content: Content
-    
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-    
-    var body: some View {
-        if #available(iOS 26, *) {
-            content
-                .glassEffect(.regular, in: .rect(cornerRadius: 20))
-        } else {
-            content
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-                // Add a border for better definition on older iOS
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(.tertiary, lineWidth: 0.5)
+    private var accountHeroSection: some View {
+        Section {
+            NavigationLink {
+                AccountListView(
+                    zoomSourceID: .accountHero,
+                    zoomNamespace: zoomNamespace
                 )
+            } label: {
+                SettingsProfileRow(content: profileContent)
+            }
+            .adaptiveMatchedTransitionSource(
+                id: SettingsZoomSource.accountHero,
+                in: zoomNamespace
+            )
+
+            if let viewModel, !viewModel.isLoading, viewModel.showError {
+                Button(action: reloadProfile) {
+                    Label(L10n.retry, systemImage: "arrow.clockwise")
+                }
+            }
+        } footer: {
+            if let message = profileFooterMessage {
+                Text(message)
+            }
         }
     }
-}
 
-struct InfoRow: View {
-    let icon: String
-    let color: Color
-    let label: String
-    let value: String
-    var note: String? = nil
-    var isMonospaced: Bool = false
-    
-    var body: some View {
-        HStack(spacing: 16) {
-            Circle()
-                .fill(color.opacity(0.1))
-                .frame(width: 32, height: 32)
-                .overlay(Image(systemName: icon).font(.caption).foregroundStyle(color))
-            
-            Text(label)
+    private func reloadProfile() {
+        Task {
+            await viewModel?.loadProfile(force: true)
+        }
+    }
+
+    // MARK: - Token & Security
+
+    private var securitySection: some View {
+        Section {
+            if let masked = authManager.maskedToken {
+                SettingsTokenRow(maskedToken: masked, fullToken: authManager.currentToken)
+            }
+
+            NavigationLink {
+                TokenPermissionCheckView(apiClient: apiClient)
+            } label: {
+                NativeNavigationRowLabel(
+                    title: L10n.permissionCheck,
+                    subtitle: nil,
+                    systemImage: "checkmark.shield.fill",
+                    tint: .green
+                )
+            }
+
+            if let profile = viewModel?.userProfile {
+                twoFactorRow(enabled: profile.twoFactorEnabled)
+            }
+        } header: {
+            Text(L10n.settingsTokenInfo)
+        } footer: {
+            if authManager.maskedToken != nil {
+                Text(L10n.settingsTokenHoldToReveal)
+            }
+        }
+    }
+
+    private func twoFactorRow(enabled: Bool) -> some View {
+        HStack(spacing: 12) {
+            NativeFeatureIconBadge(
+                systemName: enabled ? "lock.shield.fill" : "exclamationmark.shield.fill",
+                tint: enabled ? .green : .orange
+            )
+
+            Text(L10n.settingsTwoFactor)
                 .font(.body)
                 .foregroundStyle(.primary)
-            
-            Spacer()
-            
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(value)
-                    .font(isMonospaced ? .callout.monospaced() : .callout)
-                    .foregroundStyle(.secondary)
+                .alignmentGuide(.listRowSeparatorLeading) { dimensions in
+                    dimensions[.leading]
+                }
 
-                if let note {
-                    Text(note)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .multilineTextAlignment(.trailing)
+            Spacer(minLength: 8)
+
+            Text(enabled ? L10n.settingsStatusEnabled : L10n.settingsStatusDisabled)
+                .font(.callout)
+                .foregroundStyle(enabled ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Display & Preferences
+
+    @ViewBuilder
+    private var preferencesSections: some View {
+        Section {
+            Toggle(isOn: $zoneListShowExpirationInList) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.settingsZoneListExpirationToggleTitle)
+                    Text(L10n.settingsZoneListExpirationToggleSubtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
+
+            Toggle(isOn: $zoneFilterByDNSEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.settingsZoneFilterToggleTitle)
+                    Text(L10n.settingsZoneFilterToggleSubtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Toggle(isOn: $dnsSuggestionsEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.settingsDNSSuggestionsToggleTitle)
+                    Text(L10n.settingsDNSSuggestionsToggleSubtitle)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(L10n.settingsDisplayPreferences)
         }
-        .padding()
     }
+
+    // MARK: - About & Debug
+
+    private var aboutSection: some View {
+        Section {
+            NavigationLink {
+                AboutView()
+            } label: {
+                NativeNavigationRowLabel(
+                    title: L10n.aboutRowTitle,
+                    subtitle: nil,
+                    systemImage: "info.circle.fill",
+                    tint: .blue,
+                    trailingValue: Bundle.main.appVersion
+                )
+            }
+        }
+    }
+
+    #if DEBUG
+    private var debugSection: some View {
+        Section(L10n.settingsDebug) {
+            NavigationLink {
+                LogsView()
+            } label: {
+                NativeNavigationRowLabel(
+                    title: L10n.settingsLogs,
+                    subtitle: nil,
+                    systemImage: "terminal.fill",
+                    tint: .gray
+                )
+            }
+        }
+    }
+    #endif
 }
 
-struct GlassRowLabel: View {
-    let icon: String
-    let color: Color
-    let title: String
-    var subtitle: String? = nil
-    
+private struct SettingsAIAssistantSection: View {
+    @State private var controller = CloudflareAssistantController.shared
+
     var body: some View {
-        HStack(spacing: 16) {
-            Circle()
-                .fill(color.opacity(0.1))
-                .frame(width: 32, height: 32)
-                .overlay(Image(systemName: icon).font(.caption).foregroundStyle(color))
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                
-                if let subtitle = subtitle {
-                    Text(subtitle)
+        let manager = controller.manager
+        Section {
+            #if os(iOS)
+            NavigationLink {
+                AssistantIOSProvidersView(assistant: manager)
+            } label: {
+                HStack(spacing: 12) {
+                    AIProviderBadgeView(
+                        selection: manager.effectiveSelection(),
+                        providerStore: manager.providerStore,
+                        size: 28
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "ai.providers.title", defaultValue: "AI 服务商"))
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                        Text(manager.activeProviderLabel)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            NavigationLink {
+                AssistantIOSSkillsView(assistant: manager)
+            } label: {
+                NativeNavigationRowLabel(
+                    title: String(localized: "skills.title", defaultValue: "Cloudflare Skills"),
+                    subtitle: String(
+                        localized: "skills.enabledCount",
+                        defaultValue: "已启用 \(manager.skillStore.enabledSkills.count) 个"
+                    ),
+                    systemImage: "wand.and.stars",
+                    tint: .indigo
+                )
+            }
+            #else
+            HStack(spacing: 12) {
+                AIProviderBadgeView(
+                    selection: manager.effectiveSelection(),
+                    providerStore: manager.providerStore,
+                    size: 28
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "ai.providers.title", defaultValue: "AI 服务商"))
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(manager.activeProviderLabel)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
-            
-            Spacer()
-            
-            Image(systemName: "chevron.right")
-                .font(.caption.bold())
-                .foregroundStyle(.tertiary)
-        }
-        .padding()
-        .contentShape(Rectangle()) // For tap area
-    }
-}
-
-struct GlassButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.6 : 1.0)
-            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.98 : 1.0))
-            .animation(reduceMotion ? .none : .easeInOut(duration: 0.2), value: configuration.isPressed)
-    }
-}
-
-// MARK: - iOS 26 Adaptive Extensions
-
-private extension View {
-    @ViewBuilder
-    func adaptiveScrollEdge() -> some View {
-        if #available(iOS 26, *) {
-            self.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            self
+            #endif
+        } header: {
+            Text(String(localized: "settings.section.aiAssistant", defaultValue: "AI 助手"))
         }
     }
 }
-#Preview("Settings") {
+
+#Preview {
     NavigationStack {
         SettingsView()
             .environment(AuthManager())
-            .environment(StoreManager())
     }
 }

@@ -16,6 +16,8 @@ final class AnalyticsViewModel {
 
     func load() async {
         isLoading = true
+        showError = false
+        errorMessage = nil
         do {
             summary = try await repository.fetchSummary(rangeDays: selectedRangeDays)
             Task { await AppLogger.shared.info("analytics", "summary loaded", details: "days=\(selectedRangeDays)") }

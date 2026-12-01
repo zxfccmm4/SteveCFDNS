@@ -20,13 +20,13 @@ nonisolated enum SSLMode: String, Codable, CaseIterable, Sendable, Identifiable 
     var descriptionText: String {
         switch self {
         case .off:
-            return "不加密回源，不推荐用于生产。"
+            return L10n.sslModeOffDescription
         case .flexible:
-            return "客户端到 Cloudflare 加密，Cloudflare 到源站不加密。"
+            return L10n.sslModeFlexibleDescription
         case .full:
-            return "全链路加密，但不验证源站证书有效性。"
+            return L10n.sslModeFullDescription
         case .strict:
-            return "全链路加密并验证源站证书。推荐。"
+            return L10n.sslModeStrictDescription
         }
     }
 }

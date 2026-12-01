@@ -41,7 +41,7 @@ final class AuthManagerTests: XCTestCase {
 
         try manager.addAccount(token: "token-empty-label", label: "")
 
-        XCTAssertEqual(manager.accounts.first?.label, "默认账户")
+        XCTAssertEqual(manager.accounts.first?.label, L10n.authDefaultAccountLabel)
 
         manager.logout()
     }
@@ -282,7 +282,7 @@ final class AuthManagerTests: XCTestCase {
         let accountId = manager.accounts[0].id
 
         manager.updateAccountLabel(accountId, label: "  ")
-        XCTAssertEqual(manager.accounts[0].label, "默认账户")
+        XCTAssertEqual(manager.accounts[0].label, L10n.authDefaultAccountLabel)
 
         manager.logout()
     }

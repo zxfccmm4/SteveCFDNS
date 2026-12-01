@@ -1,14 +1,6 @@
 import SwiftUI
 
-// MARK: - CloudflareAPIClient Environment Key
-
-private struct APIClientKey: EnvironmentKey {
-    static let defaultValue = CloudflareAPIClient()
-}
-
 extension EnvironmentValues {
-    var apiClient: CloudflareAPIClient {
-        get { self[APIClientKey.self] }
-        set { self[APIClientKey.self] = newValue }
-    }
+    /// Stable shared default; inject a scoped client in previews and tests.
+    @Entry var apiClient: CloudflareAPIClient = .shared
 }

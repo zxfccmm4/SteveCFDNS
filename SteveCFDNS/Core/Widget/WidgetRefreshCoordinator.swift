@@ -8,7 +8,6 @@ nonisolated struct WidgetRefreshAccount: Sendable {
 
 actor WidgetRefreshCoordinator {
     static let shared = WidgetRefreshCoordinator()
-    private static let supportedRanges = [1, 7, 30]
 
     private let minRefreshInterval: TimeInterval
     private let zoneLoader: @Sendable (WidgetRefreshAccount) async throws -> [Zone]
@@ -32,6 +31,8 @@ actor WidgetRefreshCoordinator {
         isRefreshing = true
         defer { isRefreshing = false }
 
+        let targets = Array(Set(await WidgetDataSync.loadConfiguredTargets()))
+
         for account in accounts {
             if !force,
                !(await WidgetDataSync.shouldRefresh(accountId: account.id, minInterval: minRefreshInterval)) {
@@ -43,26 +44,33 @@ actor WidgetRefreshCoordinator {
                 await WidgetDataSync.syncZoneCatalog(accountId: account.id, accountLabel: account.label, zones: zones)
                 await WidgetDataSync.syncZoneStatus(accountId: account.id, zones: zones)
 
-                let targetZoneIDs = Set(zones.map(\.id))
+                let zonesByID = Dictionary(uniqueKeysWithValues: zones.map { ($0.id, $0) })
+                var trafficFailed = false
 
-                for zone in zones where targetZoneIDs.contains(zone.id) {
-                    for rangeDays in Self.supportedRanges {
-                        do {
-                            let summary = try await trafficLoader(account, zone.id, rangeDays)
-                            await WidgetDataSync.syncTraffic(zoneId: zone.id, rangeDays: rangeDays, summary: summary)
-                        } catch {
-                            Task {
-                                await AppLogger.shared.error(
-                                    "widget",
-                                    "traffic refresh failed",
-                                    details: "account=\(account.id), zone=\(zone.id), range=\(rangeDays)d, error=\(error.localizedDescription)"
-                                )
-                            }
+                for target in targets {
+                    guard zonesByID[target.zoneId] != nil else { continue }
+                    do {
+                        let summary = try await trafficLoader(account, target.zoneId, target.rangeDays)
+                        await WidgetDataSync.syncTraffic(
+                            zoneId: target.zoneId,
+                            rangeDays: target.rangeDays,
+                            summary: summary
+                        )
+                    } catch {
+                        trafficFailed = true
+                        Task {
+                            await AppLogger.shared.error(
+                                "widget",
+                                "traffic refresh failed",
+                                details: "account=\(account.id), zone=\(target.zoneId), range=\(target.rangeDays)d, error=\(error.localizedDescription)"
+                            )
                         }
                     }
                 }
 
-                await WidgetDataSync.touchRefreshTimestamp(accountId: account.id)
+                if !trafficFailed {
+                    await WidgetDataSync.touchRefreshTimestamp(accountId: account.id)
+                }
                 await WidgetDataSync.reloadAllTimelines()
             } catch {
                 Task {

@@ -30,18 +30,12 @@ struct ZoneMonitorProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<ZoneMonitorEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> ZoneMonitorEntry {
-        guard WidgetSharedStore.isPro else {
-            return ZoneMonitorEntry(
-                date: Date(), zoneName: "Pro", zoneStatus: WidgetL10n.statusNeedsPro,
-                requests: 0, bandwidth: 0, visitors: 0,
-                lastUpdated: nil, state: .proRequired
-            )
-        }
+        let rangeDays = configuration.timeRange.rawValue
 
         guard let zone = resolveZone(configuration: configuration) else {
             return ZoneMonitorEntry(
@@ -51,7 +45,7 @@ struct ZoneMonitorProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id, rangeDays: rangeDays)
 
         let statusSnapshot = WidgetSharedStore.loadZoneStatus(zoneId: zone.id)
         let traffic = WidgetSharedStore.loadTrafficSnapshot(zoneId: zone.id, rangeDays: configuration.timeRange.rawValue)
@@ -96,36 +90,36 @@ struct ZoneMonitorWidgetView: View {
             HStack(spacing: 6) {
                 pulseIndicator
                 Text(WidgetL10n.zoneMonitorLive)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(isAccented ? Color.primary : Color.green)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(isAccented ? Color.primary : Color.accentColor)
                     .textCase(.uppercase)
 
                 Spacer(minLength: 0)
 
-                if let lastUpdated = entry.lastUpdated {
-                    Text(lastUpdated, style: .time)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                }
+                WidgetTimestamp(
+                    date: entry.lastUpdated,
+                    fallback: "",
+                    hidesWhenMissing: true
+                )
             }
 
             Spacer()
 
             // Zone name
             Text(entry.zoneName)
-                .font(.system(size: 18, weight: .bold))
+                .font(.headline)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
             // Status badge
             HStack(spacing: 4) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 6, height: 6)
-                    .widgetAccentable()
+                WidgetStatusDot(
+                    status: entry.state == .configured ? entry.zoneStatus : "",
+                    isAccented: isAccented
+                )
                 Text(entry.zoneStatus.capitalized)
-                    .font(.caption2.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
             }
@@ -134,25 +128,20 @@ struct ZoneMonitorWidgetView: View {
             Spacer()
 
             // Stats row
-            HStack(spacing: 0) {
-                monitorStat(
-                    value: widgetFormattedCompact(entry.requests),
+            WidgetMetricRow(metrics: [
+                WidgetCompactMetric(
+                    value: widgetFormattedCompact(entry.requests, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelReq
-                )
-                .frame(maxWidth: .infinity)
-
-                monitorStat(
-                    value: widgetFormattedCompact(entry.visitors),
+                ),
+                WidgetCompactMetric(
+                    value: widgetFormattedCompact(entry.visitors, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelUV
-                )
-                .frame(maxWidth: .infinity)
-
-                monitorStat(
-                    value: widgetFormattedBandwidthCompact(entry.bandwidth),
+                ),
+                WidgetCompactMetric(
+                    value: widgetFormattedBandwidthCompact(entry.bandwidth, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelBW
-                )
-                .frame(maxWidth: .infinity)
-            }
+                ),
+            ])
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -164,39 +153,20 @@ struct ZoneMonitorWidgetView: View {
     private var pulseIndicator: some View {
         ZStack {
             Circle()
-                .fill(isAccented ? Color.primary.opacity(0.3) : Color.green.opacity(0.3))
+                .fill(statusColor.opacity(0.3))
                 .frame(width: 12, height: 12)
             Circle()
-                .fill(isAccented ? Color.primary : Color.green)
+                .fill(statusColor)
                 .frame(width: 6, height: 6)
         }
         .widgetAccentable()
     }
 
     private var statusColor: Color {
-        if isAccented { return .primary }
-        guard entry.state == .configured else { return .secondary }
-        switch entry.zoneStatus.lowercased() {
-        case "active": return .green
-        case "pending", "initializing": return .orange
-        case "moved": return .blue
-        case "deleted", "deactivated": return .red
-        default: return .secondary
-        }
+        guard entry.state == .configured else { return isAccented ? .primary : .secondary }
+        return WidgetStatusPalette.color(for: entry.zoneStatus, isAccented: isAccented)
     }
 
-    private func monitorStat(value: String, label: String) -> some View {
-        VStack(alignment: .center, spacing: 1) {
-            Text(value)
-                .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.system(size: 8, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-    }
 }
 
 struct ZoneMonitorWidget: Widget {

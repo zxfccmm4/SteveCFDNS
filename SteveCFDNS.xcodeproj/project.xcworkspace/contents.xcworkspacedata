@@ -4,4 +4,7 @@
    <FileRef
       location = "self:">
    </FileRef>
+   <FileRef
+      location = "group:SteveCFDNS-Info.plist">
+   </FileRef>
 </Workspace>

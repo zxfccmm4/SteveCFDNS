@@ -22,7 +22,7 @@
 | Zone | Zone 列表读取 | `GET /zones` | `Zone Read` | Hybrid |
 | Zone | Zone 创建 | `POST /zones` | `Zone Write` | Token 明细 |
 | DNS | DNS 记录读取 | `GET /zones/{zone}/dns_records` | `DNS Read` | Hybrid |
-| DNS | DNS 记录写入/导入导出 | `POST/PUT/PATCH/DELETE dns_records` + import/export | `DNS Write` | Token 明细 |
+| DNS | DNS 记录写入/导入导出/类型变更 | `POST/PUT/PATCH/DELETE dns_records` + `POST dns_records/batch` + import/export | `DNS Write` | Token 明细 |
 | Zone | 缓存清理 | `POST /zones/{zone}/purge_cache` | `Cache Purge` | Token 明细 |
 | SSL | SSL 设置读取 | `GET /zones/{zone}/settings/ssl` | `Zone Settings Read` | Hybrid |
 | SSL | SSL 设置写入 | `PATCH /zones/{zone}/settings/ssl` | `Zone Settings Write` | Token 明细 |
@@ -58,6 +58,8 @@
 ## 4. 说明
 - Page Rules 为 legacy 能力，但当前项目仍已实现，继续纳入校验。
 - SSL 页面内“证书包列表”接口（`/zones/{zone}/ssl/certificate_packs`）可能额外需要 `SSL and Certificates Read`，但不作为“SSL 设置读写”能力的前置权限。
+- DNS 记录类型变更自 2026-06-30 起不再支持原地 `PUT`；App 统一使用 `POST /zones/{zone_id}/dns_records/batch`，在一次请求中 `deletes` 旧记录并 `posts` 新记录。该操作会生成新的记录 ID，可能有短暂 DNS 传播窗口。
+- API 探测现在会同时检查 HTTP 状态与 Cloudflare `success` envelope；HTTP 200 但 `success:false` 不再被判定为“有权限”。
 - Zone 列表新增“按 DNS 可管理性过滤”开关（默认关闭）：
   - 关闭：仅依赖 `Zone Read`。
   - 开启：额外用 DNS probe 过滤可管理 Zone（权限要求更严格）。
@@ -70,6 +72,7 @@
 - https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/
 - https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/
 - https://developers.cloudflare.com/api/resources/page_rules/methods/list/
+- https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/batch/
 - https://developers.cloudflare.com/workers/api/
 
 ## 6. Widget 不显示数据排查

@@ -13,6 +13,7 @@ nonisolated struct Zone: Codable, Identifiable, Sendable, Hashable {
     let originalNameServers: [String]?
     let modifiedOn: Date
     let createdOn: Date
+    let expiresOn: Date?
     let account: ZoneAccount
     let plan: ZonePlan?
 
@@ -23,6 +24,7 @@ nonisolated struct Zone: Codable, Identifiable, Sendable, Hashable {
         case originalNameServers = "original_name_servers"
         case modifiedOn = "modified_on"
         case createdOn = "created_on"
+        case expiresOn = "expires_on"
         case account, plan
     }
 }
@@ -39,12 +41,12 @@ nonisolated enum ZoneStatus: String, Codable, Sendable, Hashable {
 
     var displayName: String {
         switch self {
-        case .active: "已启用"
-        case .pending: "待处理"
-        case .initializing: "初始化中"
-        case .moved: "已迁移"
-        case .deleted: "已删除"
-        case .deactivated: "已停用"
+        case .active: L10n.zoneStatusActive
+        case .pending: L10n.zoneStatusPending
+        case .initializing: L10n.zoneStatusInitializing
+        case .moved: L10n.zoneStatusMoved
+        case .deleted: L10n.zoneStatusDeleted
+        case .deactivated: L10n.zoneStatusDeactivated
         }
     }
 
@@ -96,4 +98,47 @@ nonisolated struct ZoneCreateBody: Encodable, Sendable {
     nonisolated struct AccountRef: Encodable, Sendable {
         let id: String
     }
+}
+
+// MARK: - Selective Cache Purge Body
+
+nonisolated struct PurgeCacheSelectiveBody: Encodable, Sendable {
+    let files: [String]?
+    let tags: [String]?
+    let hosts: [String]?
+    let prefixes: [String]?
+
+    init(
+        files: [String]? = nil,
+        tags: [String]? = nil,
+        hosts: [String]? = nil,
+        prefixes: [String]? = nil
+    ) {
+        self.files = files
+        self.tags = tags
+        self.hosts = hosts
+        self.prefixes = prefixes
+    }
+}
+
+// MARK: - Zone String Setting Result
+
+nonisolated struct ZoneStringSettingResult: Decodable, Sendable {
+    let id: String
+    let value: String
+    let editable: Bool?
+    let timeRemaining: Int?
+    let modifiedOn: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, value, editable
+        case timeRemaining = "time_remaining"
+        case modifiedOn = "modified_on"
+    }
+}
+
+// MARK: - Activation Check Result
+
+nonisolated struct ZoneActivationCheckResult: Decodable, Sendable {
+    let id: String
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SSLSettingsView: View {
     @State private var viewModel: SSLSettingsViewModel
+    @State private var selectedMode: SSLMode = .strict
 
     init(repository: SSLSettingsRepository) {
         _viewModel = State(initialValue: SSLSettingsViewModel(repository: repository))
@@ -11,72 +12,156 @@ struct SSLSettingsView: View {
         Group {
             if viewModel.isPermissionDenied {
                 ContentUnavailableView(
-                    "权限不足",
+                    String(localized: "ssl.permission.denied.title", defaultValue: "权限不足"),
                     systemImage: "exclamationmark.shield",
                     description: Text(L10n.sslPermissionDeniedHint)
                 )
             } else {
-                List {
-                    Section(L10n.sslCurrentMode) {
-                        HStack {
-                            Text(viewModel.currentMode.displayName)
-                                .font(.headline)
-                            Spacer()
-                            if viewModel.isLoading || viewModel.isSaving {
-                                ProgressView()
-                            }
-                        }
-                        Text(viewModel.currentMode.descriptionText)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Section(L10n.sslSwitchMode) {
-                        ForEach(SSLMode.allCases) { mode in
-                            Button {
-                                Task { await viewModel.apply(mode: mode) }
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(mode.displayName)
-                                        Text(mode.descriptionText)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if viewModel.currentMode == mode {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(.green)
-                                    }
-                                }
-                            }
-                            .disabled(viewModel.isSaving || viewModel.currentMode == mode)
-                        }
-                    }
+                Form {
+                    sslModeChecklistSection
+                    edgeSecuritySection
                     certificatePacksSection
                 }
-                .alert(L10n.sslUpdateSuccessTitle, isPresented: $viewModel.showSuccess) {
-                    Button(L10n.ok) {}
-                } message: {
-                    Text(L10n.sslUpdateSuccessMessage(viewModel.currentMode.displayName))
-                }
-                .safeAreaInset(edge: .bottom) {
-                    if viewModel.showError, let message = viewModel.errorMessage {
-                        ErrorBannerView(
-                            message: message,
-                            actionTitle: L10n.retry,
-                            action: { Task { await viewModel.load() } },
-                            onDismiss: { viewModel.clearError() }
-                        )
+                .platformInsetGroupedListStyle()
+                .adaptiveToolbarMinimization()
+                .refreshable {
+                    await viewModel.load()
+                    if !viewModel.isPermissionDenied {
+                        await viewModel.loadEdgeSettings()
+                        await viewModel.loadCertificatePacks()
                     }
+                }
+                .alert(L10n.error, isPresented: $viewModel.showError) {
+                    Button(L10n.retry) {
+                        Task { await viewModel.load() }
+                    }
+                    Button(L10n.cancel, role: .cancel) {
+                        viewModel.clearError()
+                    }
+                } message: {
+                    Text(viewModel.errorMessage ?? L10n.loadFailed)
                 }
             }
         }
         .navigationTitle(L10n.sslTitle)
+        .platformNavigationTitleDisplayModeInline()
+        .onChange(of: viewModel.currentMode) { _, newMode in
+            selectedMode = newMode
+        }
+        .onChange(of: selectedMode) { _, newMode in
+            guard newMode != viewModel.currentMode else { return }
+            Task { await viewModel.apply(mode: newMode) }
+        }
+        .sensoryFeedback(.success, trigger: viewModel.successFeedbackToken)
+        .sensoryFeedback(.error, trigger: viewModel.failureFeedbackToken)
         .task {
             await viewModel.load()
             if !viewModel.isPermissionDenied {
+                await viewModel.loadEdgeSettings()
                 await viewModel.loadCertificatePacks()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var sslModeChecklistSection: some View {
+        Section {
+            ForEach(SSLMode.allCases) { mode in
+                Button {
+                    guard selectedMode != mode else { return }
+                    selectedMode = mode
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(mode.displayName)
+                                .font(.body.weight(selectedMode == mode ? .medium : .regular))
+                                .foregroundStyle(.primary)
+
+                            Text(mode.descriptionText)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if selectedMode == mode {
+                            if viewModel.isSaving {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
+                .disabled(viewModel.isSaving)
+            }
+        } header: {
+            HStack {
+                Text(L10n.sslSwitchMode)
+                Spacer()
+                if viewModel.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var edgeSecuritySection: some View {
+        Section {
+            Toggle(
+                String(localized: "ssl.alwaysUseHTTPS", defaultValue: "始终使用 HTTPS"),
+                isOn: Binding(
+                    get: { viewModel.alwaysUseHTTPS },
+                    set: { enabled in Task { await viewModel.setAlwaysUseHTTPS(enabled) } }
+                )
+            )
+            .disabled(viewModel.currentMode == .off)
+
+            Toggle(
+                L10n.configAutomaticHTTPSRewrites,
+                isOn: Binding(
+                    get: { viewModel.automaticHTTPSRewrites },
+                    set: { enabled in Task { await viewModel.setAutomaticHTTPSRewrites(enabled) } }
+                )
+            )
+
+            Picker(
+                String(localized: "ssl.tls13", defaultValue: "TLS 1.3"),
+                selection: Binding(
+                    get: { viewModel.tls13 },
+                    set: { val in Task { await viewModel.setTLS13(val) } }
+                )
+            ) {
+                Text(L10n.commonOn).tag("on")
+                Text("0-RTT (zrt)").tag("zrt")
+                Text(L10n.commonOff).tag("off")
+            }
+
+            Picker(
+                L10n.configMinTLSVersion,
+                selection: Binding(
+                    get: { viewModel.minTLSVersion },
+                    set: { val in Task { await viewModel.setMinTLSVersion(val) } }
+                )
+            ) {
+                Text(L10n.tlsVersion10).tag("1.0")
+                Text(L10n.tlsVersion11).tag("1.1")
+                Text(L10n.tlsVersion12).tag("1.2")
+                Text(L10n.tlsVersion13).tag("1.3")
+            }
+        } header: {
+            Text(String(localized: "ssl.edgeCertificates.settings", defaultValue: "边缘证书安全增强"))
+        } footer: {
+            Text(String(localized: "ssl.edgeCertificates.footer", defaultValue: "对应 Cloudflare Edge Certificates 常用安全加固项，更改后立即生效。"))
         }
     }
 
@@ -84,64 +169,20 @@ struct SSLSettingsView: View {
     private var certificatePacksSection: some View {
         Section {
             if viewModel.isLoadingCerts {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                    Spacer()
-                }
+                ProgressView()
+                    .frame(maxWidth: .infinity)
             } else if viewModel.certificatePacks.isEmpty {
                 Text(L10n.sslNoCertificatePacks)
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(viewModel.certificatePacks) { pack in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(pack.type.uppercased())
-                                .font(.caption.bold())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(.quaternary)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-
-                            Spacer()
-
-                            Text(pack.statusDisplayName)
-                                .font(.caption.bold())
-                                .foregroundStyle(colorForStatus(pack.statusColor))
-                        }
-
-                        ForEach(pack.hosts, id: \.self) { host in
-                            Text(host)
-                                .font(.system(.callout, design: .monospaced))
-                        }
-
-                        if let ca = pack.certificateAuthority {
-                            Text(L10n.sslCA(ca))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if let days = pack.validityDays {
-                            Text(L10n.sslValidityDays(days))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 2)
+                    CertificatePackRow(pack: pack)
                 }
             }
         } header: {
             Text(L10n.sslCertificatePacks)
         } footer: {
             Text(L10n.sslCertificatePacksFooter)
-        }
-    }
-
-    private func colorForStatus(_ status: String) -> Color {
-        switch status {
-        case "green": .green
-        case "red": .red
-        default: .orange
         }
     }
 }

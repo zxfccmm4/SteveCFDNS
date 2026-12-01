@@ -16,18 +16,18 @@ nonisolated enum TokenCapabilityModule: String, Sendable, CaseIterable {
 
     var displayTitle: String {
         switch self {
-        case .auth: return "鉴权能力"
-        case .account: return "账号能力"
-        case .user: return "用户能力"
-        case .zone: return "Zone 能力"
-        case .dns: return "DNS 能力"
-        case .ssl: return "SSL 能力"
-        case .rules: return "Rules 能力"
-        case .pageRules: return "Page Rules 能力"
-        case .workers: return "Workers 能力"
-        case .analytics: return "Analytics 能力"
-        case .shortcuts: return "快捷指令能力"
-        case .widget: return "Widget 能力"
+        case .auth: return String(localized: "permission.module.auth", defaultValue: "鉴权能力")
+        case .account: return String(localized: "permission.module.account", defaultValue: "账号能力")
+        case .user: return String(localized: "permission.module.user", defaultValue: "用户能力")
+        case .zone: return String(localized: "permission.module.zone", defaultValue: "Zone 能力")
+        case .dns: return String(localized: "permission.module.dns", defaultValue: "DNS 能力")
+        case .ssl: return String(localized: "permission.module.ssl", defaultValue: "SSL 能力")
+        case .rules: return String(localized: "permission.module.rules", defaultValue: "Rules 能力")
+        case .pageRules: return String(localized: "permission.module.pageRules", defaultValue: "Page Rules 能力")
+        case .workers: return String(localized: "permission.module.workers", defaultValue: "Workers 能力")
+        case .analytics: return String(localized: "permission.module.analytics", defaultValue: "Analytics 能力")
+        case .shortcuts: return String(localized: "permission.module.shortcuts", defaultValue: "快捷指令能力")
+        case .widget: return String(localized: "permission.module.widget", defaultValue: "Widget 能力")
         }
     }
 }
@@ -166,7 +166,7 @@ nonisolated struct CloudflareCapabilitySpec: Sendable {
     let description: String
 }
 
-enum CloudflarePermissionCatalog {
+nonisolated enum CloudflarePermissionCatalog {
     // MARK: User / Auth permissions
 
     static let apiTokensWrite = CloudflarePermission(
@@ -521,436 +521,438 @@ enum CloudflarePermissionCatalog {
         sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/"
     )
 
-    static let capabilities: [CloudflareCapabilitySpec] = [
-        .init(
-            id: "auth.token.verify",
-            title: "Token 有效性验证",
-            module: .auth,
-            checkMode: .probe,
-            requiredAnyOf: [],
-            probe: .verifyToken,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/",
-            description: "调用 /user/tokens/verify 验证当前 Token 状态。"
-        ),
-        .init(
-            id: "auth.token.details",
-            title: "Token 明细读取（静态强校验前提）",
-            module: .auth,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [apiTokensRead, apiTokensWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/user/subresources/tokens/subresources/value/methods/get/",
-            description: "读取 token policies 与 permission groups。"
-        ),
-        .init(
-            id: "user.profile.read",
-            title: "用户资料读取",
-            module: .user,
-            checkMode: .hybrid,
-            requiredAnyOf: [userDetailsRead],
-            probe: .getUserProfile,
-            sourceURL: "https://developers.cloudflare.com/api/resources/user/methods/get/",
-            description: "设置页用户资料卡片。"
-        ),
-        .init(
-            id: "accounts.read",
-            title: "账户列表读取",
-            module: .account,
-            checkMode: .hybrid,
-            requiredAnyOf: [membershipsRead],
-            probe: .listAccounts,
-            sourceURL: "https://developers.cloudflare.com/api/resources/accounts/methods/list/",
-            description: "多账户切换与 account 上下文选择。"
-        ),
-        .init(
-            id: "zones.read",
-            title: "Zone 列表读取",
-            module: .zone,
-            checkMode: .hybrid,
-            requiredAnyOf: [zoneRead],
-            probe: .listZones,
-            sourceURL: "https://developers.cloudflare.com/api/resources/zones/methods/list/",
-            description: "Zone 列表与详情入口。"
-        ),
-        .init(
-            id: "zones.write",
-            title: "Zone 创建能力",
-            module: .zone,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [zoneWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/zones/methods/create/",
-            description: "添加 Zone。"
-        ),
-        .init(
-            id: "dns.read",
-            title: "DNS 记录读取",
-            module: .dns,
-            checkMode: .hybrid,
-            requiredAnyOf: [dnsRead],
-            probe: .zoneDNSRead,
-            sourceURL: "https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/",
-            description: "DNS 列表展示与筛选。"
-        ),
-        .init(
-            id: "dns.write",
-            title: "DNS 写入能力",
-            module: .dns,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [dnsWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/create/",
-            description: "DNS 新增/编辑/删除/导入导出。"
-        ),
-        .init(
-            id: "cache.purge",
-            title: "缓存清理能力",
-            module: .zone,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [cachePurge],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/cache/subresources/variants/methods/purge/",
-            description: "Zone 页面和快捷指令的缓存清理。"
-        ),
-        .init(
-            id: "ssl.read",
-            title: "SSL 设置读取",
-            module: .ssl,
-            checkMode: .hybrid,
-            requiredAnyOf: [zoneSettingsRead],
-            probe: .zoneSSLRead,
-            sourceURL: "https://developers.cloudflare.com/api/resources/zones/subresources/settings/models/ssl/",
-            description: "读取 SSL 模式设置（zones/{zone}/settings/ssl）。"
-        ),
-        .init(
-            id: "ssl.write",
-            title: "SSL 设置修改",
-            module: .ssl,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [zoneSettingsWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/zones/subresources/settings/models/ssl/",
-            description: "修改 SSL 模式设置（zones/{zone}/settings/ssl）。"
-        ),
-        .init(
-            id: "rulesets.read",
-            title: "Rulesets 列表读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [originRulesRead, configRulesRead, transformRulesRead, cacheRulesRead, compressionRulesRead, zoneWAFRead, dynamicRedirectRead, customErrorsRead],
-            probe: .zoneRulesetsRead,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/methods/list/",
-            description: "Rules 总览页列表读取。"
-        ),
-        .init(
-            id: "phase.origin.read",
-            title: "Origin Rules 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [originRulesRead],
-            probe: .zonePhaseRead(.origin),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Origin phase entrypoint。"
-        ),
-        .init(
-            id: "phase.origin.write",
-            title: "Origin Rules 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [originRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Origin phase 规则写入。"
-        ),
-        .init(
-            id: "phase.config.read",
-            title: "Configuration Rules 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [configRulesRead],
-            probe: .zonePhaseRead(.configSettings),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Config Settings phase entrypoint。"
-        ),
-        .init(
-            id: "phase.config.write",
-            title: "Configuration Rules 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [configRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Config Settings phase 规则写入。"
-        ),
-        .init(
-            id: "phase.transform.read",
-            title: "Transform Rules 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [transformRulesRead],
-            probe: .zonePhaseRead(.requestTransform),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Request Transform phase entrypoint。"
-        ),
-        .init(
-            id: "phase.transform.write",
-            title: "Transform Rules 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [transformRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Request Transform phase 规则写入。"
-        ),
-        .init(
-            id: "phase.lateTransform.read",
-            title: "Late Transform 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [transformRulesRead],
-            probe: .zonePhaseRead(.lateTransform),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Late Transform phase entrypoint。"
-        ),
-        .init(
-            id: "phase.lateTransform.write",
-            title: "Late Transform 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [transformRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Late Transform phase 规则写入。"
-        ),
-        .init(
-            id: "phase.cache.read",
-            title: "Cache Rules 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [cacheRulesRead],
-            probe: .zonePhaseRead(.cacheSettings),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Cache Settings phase entrypoint。"
-        ),
-        .init(
-            id: "phase.cache.write",
-            title: "Cache Rules 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [cacheRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Cache Settings phase 规则写入。"
-        ),
-        .init(
-            id: "phase.compression.read",
-            title: "Compression Rules 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [compressionRulesRead],
-            probe: .zonePhaseRead(.responseCompression),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Response Compression phase entrypoint。"
-        ),
-        .init(
-            id: "phase.compression.write",
-            title: "Compression Rules 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [compressionRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Response Compression phase 规则写入。"
-        ),
-        .init(
-            id: "phase.snippets.read",
-            title: "Snippets 读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [snippetsRead],
-            probe: .zonePhaseRead(.snippets),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Snippets phase entrypoint。"
-        ),
-        .init(
-            id: "phase.snippets.write",
-            title: "Snippets 写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [snippetsWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Snippets phase 规则写入。"
-        ),
-        .init(
-            id: "phase.firewallCustom.read",
-            title: "WAF 自定义规则读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [zoneWAFRead],
-            probe: .zonePhaseRead(.firewallCustom),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 WAF Custom phase entrypoint。"
-        ),
-        .init(
-            id: "phase.firewallCustom.write",
-            title: "WAF 自定义规则写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [zoneWAFWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "WAF Custom phase 规则写入。"
-        ),
-        .init(
-            id: "phase.rateLimit.read",
-            title: "速率限制规则读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [zoneWAFRead],
-            probe: .zonePhaseRead(.rateLimit),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Rate Limit phase entrypoint。"
-        ),
-        .init(
-            id: "phase.rateLimit.write",
-            title: "速率限制规则写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [zoneWAFWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Rate Limit phase 规则写入。"
-        ),
-        .init(
-            id: "phase.redirect.read",
-            title: "重定向规则读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [dynamicRedirectRead],
-            probe: .zonePhaseRead(.redirect),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Redirect phase entrypoint。"
-        ),
-        .init(
-            id: "phase.redirect.write",
-            title: "重定向规则写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [dynamicRedirectWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Redirect phase 规则写入。"
-        ),
-        .init(
-            id: "phase.customErrors.read",
-            title: "自定义错误规则读取",
-            module: .rules,
-            checkMode: .hybrid,
-            requiredAnyOf: [customErrorsRead],
-            probe: .zonePhaseRead(.customErrors),
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
-            description: "读取 Custom Errors phase entrypoint。"
-        ),
-        .init(
-            id: "phase.customErrors.write",
-            title: "自定义错误规则写入",
-            module: .rules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [customErrorsWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
-            description: "Custom Errors phase 规则写入。"
-        ),
-        .init(
-            id: "pagerules.read",
-            title: "Page Rules 读取",
-            module: .pageRules,
-            checkMode: .hybrid,
-            requiredAnyOf: [pageRulesRead, pageRulesWrite],
-            probe: .zonePageRulesRead,
-            sourceURL: "https://developers.cloudflare.com/api/resources/page_rules/methods/list/",
-            description: "Page Rules 列表读取。"
-        ),
-        .init(
-            id: "pagerules.write",
-            title: "Page Rules 写入",
-            module: .pageRules,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [pageRulesWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/api/resources/page_rules/methods/create/",
-            description: "Page Rules 新增与删除。"
-        ),
-        .init(
-            id: "workers.read",
-            title: "Workers 脚本读取",
-            module: .workers,
-            checkMode: .hybrid,
-            requiredAnyOf: [workersScriptsRead],
-            probe: .accountWorkersRead,
-            sourceURL: "https://developers.cloudflare.com/workers/api/",
-            description: "账户 Workers 脚本列表。"
-        ),
-        .init(
-            id: "analytics.read",
-            title: "Analytics 读取",
-            module: .analytics,
-            checkMode: .hybrid,
-            requiredAnyOf: [analyticsRead],
-            probe: .zoneAnalyticsRead,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
-            description: "Analytics 页面与 Widget 流量刷新。"
-        ),
-        .init(
-            id: "shortcuts.zones.read",
-            title: "快捷指令 - Zone 列表",
-            module: .shortcuts,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [zoneRead],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
-            description: "List Zones 快捷指令。"
-        ),
-        .init(
-            id: "shortcuts.cache.purge",
-            title: "快捷指令 - 缓存清理",
-            module: .shortcuts,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [cachePurge],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
-            description: "Purge Cache 快捷指令。"
-        ),
-        .init(
-            id: "shortcuts.dns.write",
-            title: "快捷指令 - DNS 创建",
-            module: .shortcuts,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [dnsWrite],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
-            description: "Create DNS Record 快捷指令。"
-        ),
-        .init(
-            id: "widget.zone.read",
-            title: "Widget - Zone 目录同步",
-            module: .widget,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [zoneRead],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
-            description: "Widget Zone catalog/status 同步。"
-        ),
-        .init(
-            id: "widget.analytics.read",
-            title: "Widget - 流量摘要同步",
-            module: .widget,
-            checkMode: .tokenDetails,
-            requiredAnyOf: [analyticsRead],
-            probe: nil,
-            sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
-            description: "Widget traffic snapshot 同步。"
-        ),
-    ]
+    static var capabilities: [CloudflareCapabilitySpec] {
+        [
+            .init(
+                id: "auth.token.verify",
+                title: String(localized: "permission.cap.auth.token.verify.title", defaultValue: "Token 有效性验证"),
+                module: .auth,
+                checkMode: .probe,
+                requiredAnyOf: [],
+                probe: .verifyToken,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/",
+                description: String(localized: "permission.cap.auth.token.verify.desc", defaultValue: "调用 /user/tokens/verify 验证当前 Token 状态。")
+            ),
+            .init(
+                id: "auth.token.details",
+                title: String(localized: "permission.cap.auth.token.details.title", defaultValue: "Token 明细读取（静态强校验前提）"),
+                module: .auth,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [apiTokensRead, apiTokensWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/user/subresources/tokens/subresources/value/methods/get/",
+                description: String(localized: "permission.cap.auth.token.details.desc", defaultValue: "读取 token policies 与 permission groups。")
+            ),
+            .init(
+                id: "user.profile.read",
+                title: String(localized: "permission.cap.user.profile.read.title", defaultValue: "用户资料读取"),
+                module: .user,
+                checkMode: .hybrid,
+                requiredAnyOf: [userDetailsRead],
+                probe: .getUserProfile,
+                sourceURL: "https://developers.cloudflare.com/api/resources/user/methods/get/",
+                description: String(localized: "permission.cap.user.profile.read.desc", defaultValue: "设置页用户资料卡片。")
+            ),
+            .init(
+                id: "accounts.read",
+                title: String(localized: "permission.cap.accounts.read.title", defaultValue: "账户列表读取"),
+                module: .account,
+                checkMode: .hybrid,
+                requiredAnyOf: [membershipsRead],
+                probe: .listAccounts,
+                sourceURL: "https://developers.cloudflare.com/api/resources/accounts/methods/list/",
+                description: String(localized: "permission.cap.accounts.read.desc", defaultValue: "多账户切换与 account 上下文选择。")
+            ),
+            .init(
+                id: "zones.read",
+                title: String(localized: "permission.cap.zones.read.title", defaultValue: "Zone 列表读取"),
+                module: .zone,
+                checkMode: .hybrid,
+                requiredAnyOf: [zoneRead],
+                probe: .listZones,
+                sourceURL: "https://developers.cloudflare.com/api/resources/zones/methods/list/",
+                description: String(localized: "permission.cap.zones.read.desc", defaultValue: "Zone 列表与详情入口。")
+            ),
+            .init(
+                id: "zones.write",
+                title: String(localized: "permission.cap.zones.write.title", defaultValue: "Zone 创建能力"),
+                module: .zone,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [zoneWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/zones/methods/create/",
+                description: String(localized: "permission.cap.zones.write.desc", defaultValue: "添加 Zone。")
+            ),
+            .init(
+                id: "dns.read",
+                title: String(localized: "permission.cap.dns.read.title", defaultValue: "DNS 记录读取"),
+                module: .dns,
+                checkMode: .hybrid,
+                requiredAnyOf: [dnsRead],
+                probe: .zoneDNSRead,
+                sourceURL: "https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/",
+                description: String(localized: "permission.cap.dns.read.desc", defaultValue: "DNS 列表展示与筛选。")
+            ),
+            .init(
+                id: "dns.write",
+                title: String(localized: "permission.cap.dns.write.title", defaultValue: "DNS 写入能力"),
+                module: .dns,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [dnsWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/create/",
+                description: String(localized: "permission.cap.dns.write.desc", defaultValue: "DNS 新增/编辑/删除/导入导出。")
+            ),
+            .init(
+                id: "cache.purge",
+                title: String(localized: "permission.cap.cache.purge.title", defaultValue: "缓存清理能力"),
+                module: .zone,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [cachePurge],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/cache/subresources/variants/methods/purge/",
+                description: String(localized: "permission.cap.cache.purge.desc", defaultValue: "Zone 页面和快捷指令的缓存清理。")
+            ),
+            .init(
+                id: "ssl.read",
+                title: String(localized: "permission.cap.ssl.read.title", defaultValue: "SSL 设置读取"),
+                module: .ssl,
+                checkMode: .hybrid,
+                requiredAnyOf: [zoneSettingsRead],
+                probe: .zoneSSLRead,
+                sourceURL: "https://developers.cloudflare.com/api/resources/zones/subresources/settings/models/ssl/",
+                description: String(localized: "permission.cap.ssl.read.desc", defaultValue: "读取 SSL 模式设置（zones/{zone}/settings/ssl）。")
+            ),
+            .init(
+                id: "ssl.write",
+                title: String(localized: "permission.cap.ssl.write.title", defaultValue: "SSL 设置修改"),
+                module: .ssl,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [zoneSettingsWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/zones/subresources/settings/models/ssl/",
+                description: String(localized: "permission.cap.ssl.write.desc", defaultValue: "修改 SSL 模式设置（zones/{zone}/settings/ssl）。")
+            ),
+            .init(
+                id: "rulesets.read",
+                title: String(localized: "permission.cap.rulesets.read.title", defaultValue: "Rulesets 列表读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [originRulesRead, configRulesRead, transformRulesRead, cacheRulesRead, compressionRulesRead, zoneWAFRead, dynamicRedirectRead, customErrorsRead],
+                probe: .zoneRulesetsRead,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/methods/list/",
+                description: String(localized: "permission.cap.rulesets.read.desc", defaultValue: "Rules 总览页列表读取。")
+            ),
+            .init(
+                id: "phase.origin.read",
+                title: String(localized: "permission.cap.phase.origin.read.title", defaultValue: "Origin Rules 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [originRulesRead],
+                probe: .zonePhaseRead(.origin),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.origin.read.desc", defaultValue: "读取 Origin phase entrypoint。")
+            ),
+            .init(
+                id: "phase.origin.write",
+                title: String(localized: "permission.cap.phase.origin.write.title", defaultValue: "Origin Rules 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [originRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.origin.write.desc", defaultValue: "Origin phase 规则写入。")
+            ),
+            .init(
+                id: "phase.config.read",
+                title: String(localized: "permission.cap.phase.config.read.title", defaultValue: "Configuration Rules 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [configRulesRead],
+                probe: .zonePhaseRead(.configSettings),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.config.read.desc", defaultValue: "读取 Config Settings phase entrypoint。")
+            ),
+            .init(
+                id: "phase.config.write",
+                title: String(localized: "permission.cap.phase.config.write.title", defaultValue: "Configuration Rules 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [configRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.config.write.desc", defaultValue: "Config Settings phase 规则写入。")
+            ),
+            .init(
+                id: "phase.transform.read",
+                title: String(localized: "permission.cap.phase.transform.read.title", defaultValue: "Transform Rules 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [transformRulesRead],
+                probe: .zonePhaseRead(.requestTransform),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.transform.read.desc", defaultValue: "读取 Request Transform phase entrypoint。")
+            ),
+            .init(
+                id: "phase.transform.write",
+                title: String(localized: "permission.cap.phase.transform.write.title", defaultValue: "Transform Rules 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [transformRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.transform.write.desc", defaultValue: "Request Transform phase 规则写入。")
+            ),
+            .init(
+                id: "phase.lateTransform.read",
+                title: String(localized: "permission.cap.phase.lateTransform.read.title", defaultValue: "Late Transform 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [transformRulesRead],
+                probe: .zonePhaseRead(.lateTransform),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.lateTransform.read.desc", defaultValue: "读取 Late Transform phase entrypoint。")
+            ),
+            .init(
+                id: "phase.lateTransform.write",
+                title: String(localized: "permission.cap.phase.lateTransform.write.title", defaultValue: "Late Transform 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [transformRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.lateTransform.write.desc", defaultValue: "Late Transform phase 规则写入。")
+            ),
+            .init(
+                id: "phase.cache.read",
+                title: String(localized: "permission.cap.phase.cache.read.title", defaultValue: "Cache Rules 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [cacheRulesRead],
+                probe: .zonePhaseRead(.cacheSettings),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.cache.read.desc", defaultValue: "读取 Cache Settings phase entrypoint。")
+            ),
+            .init(
+                id: "phase.cache.write",
+                title: String(localized: "permission.cap.phase.cache.write.title", defaultValue: "Cache Rules 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [cacheRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.cache.write.desc", defaultValue: "Cache Settings phase 规则写入。")
+            ),
+            .init(
+                id: "phase.compression.read",
+                title: String(localized: "permission.cap.phase.compression.read.title", defaultValue: "Compression Rules 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [compressionRulesRead],
+                probe: .zonePhaseRead(.responseCompression),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.compression.read.desc", defaultValue: "读取 Response Compression phase entrypoint。")
+            ),
+            .init(
+                id: "phase.compression.write",
+                title: String(localized: "permission.cap.phase.compression.write.title", defaultValue: "Compression Rules 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [compressionRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.compression.write.desc", defaultValue: "Response Compression phase 规则写入。")
+            ),
+            .init(
+                id: "phase.snippets.read",
+                title: String(localized: "permission.cap.phase.snippets.read.title", defaultValue: "Snippets 读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [snippetsRead],
+                probe: .zonePhaseRead(.snippets),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.snippets.read.desc", defaultValue: "读取 Snippets phase entrypoint。")
+            ),
+            .init(
+                id: "phase.snippets.write",
+                title: String(localized: "permission.cap.phase.snippets.write.title", defaultValue: "Snippets 写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [snippetsWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.snippets.write.desc", defaultValue: "Snippets phase 规则写入。")
+            ),
+            .init(
+                id: "phase.firewallCustom.read",
+                title: String(localized: "permission.cap.phase.firewallCustom.read.title", defaultValue: "WAF 自定义规则读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [zoneWAFRead],
+                probe: .zonePhaseRead(.firewallCustom),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.firewallCustom.read.desc", defaultValue: "读取 WAF Custom phase entrypoint。")
+            ),
+            .init(
+                id: "phase.firewallCustom.write",
+                title: String(localized: "permission.cap.phase.firewallCustom.write.title", defaultValue: "WAF 自定义规则写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [zoneWAFWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.firewallCustom.write.desc", defaultValue: "WAF Custom phase 规则写入。")
+            ),
+            .init(
+                id: "phase.rateLimit.read",
+                title: String(localized: "permission.cap.phase.rateLimit.read.title", defaultValue: "速率限制规则读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [zoneWAFRead],
+                probe: .zonePhaseRead(.rateLimit),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.rateLimit.read.desc", defaultValue: "读取 Rate Limit phase entrypoint。")
+            ),
+            .init(
+                id: "phase.rateLimit.write",
+                title: String(localized: "permission.cap.phase.rateLimit.write.title", defaultValue: "速率限制规则写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [zoneWAFWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.rateLimit.write.desc", defaultValue: "Rate Limit phase 规则写入。")
+            ),
+            .init(
+                id: "phase.redirect.read",
+                title: String(localized: "permission.cap.phase.redirect.read.title", defaultValue: "重定向规则读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [dynamicRedirectRead],
+                probe: .zonePhaseRead(.redirect),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.redirect.read.desc", defaultValue: "读取 Redirect phase entrypoint。")
+            ),
+            .init(
+                id: "phase.redirect.write",
+                title: String(localized: "permission.cap.phase.redirect.write.title", defaultValue: "重定向规则写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [dynamicRedirectWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.redirect.write.desc", defaultValue: "Redirect phase 规则写入。")
+            ),
+            .init(
+                id: "phase.customErrors.read",
+                title: String(localized: "permission.cap.phase.customErrors.read.title", defaultValue: "自定义错误规则读取"),
+                module: .rules,
+                checkMode: .hybrid,
+                requiredAnyOf: [customErrorsRead],
+                probe: .zonePhaseRead(.customErrors),
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/get/",
+                description: String(localized: "permission.cap.phase.customErrors.read.desc", defaultValue: "读取 Custom Errors phase entrypoint。")
+            ),
+            .init(
+                id: "phase.customErrors.write",
+                title: String(localized: "permission.cap.phase.customErrors.write.title", defaultValue: "自定义错误规则写入"),
+                module: .rules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [customErrorsWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/subresources/entrypoint/methods/update/",
+                description: String(localized: "permission.cap.phase.customErrors.write.desc", defaultValue: "Custom Errors phase 规则写入。")
+            ),
+            .init(
+                id: "pagerules.read",
+                title: String(localized: "permission.cap.pagerules.read.title", defaultValue: "Page Rules 读取"),
+                module: .pageRules,
+                checkMode: .hybrid,
+                requiredAnyOf: [pageRulesRead, pageRulesWrite],
+                probe: .zonePageRulesRead,
+                sourceURL: "https://developers.cloudflare.com/api/resources/page_rules/methods/list/",
+                description: String(localized: "permission.cap.pagerules.read.desc", defaultValue: "Page Rules 列表读取。")
+            ),
+            .init(
+                id: "pagerules.write",
+                title: String(localized: "permission.cap.pagerules.write.title", defaultValue: "Page Rules 写入"),
+                module: .pageRules,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [pageRulesWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/api/resources/page_rules/methods/create/",
+                description: String(localized: "permission.cap.pagerules.write.desc", defaultValue: "Page Rules 新增与删除。")
+            ),
+            .init(
+                id: "workers.read",
+                title: String(localized: "permission.cap.workers.read.title", defaultValue: "Workers 脚本读取"),
+                module: .workers,
+                checkMode: .hybrid,
+                requiredAnyOf: [workersScriptsRead],
+                probe: .accountWorkersRead,
+                sourceURL: "https://developers.cloudflare.com/workers/api/",
+                description: String(localized: "permission.cap.workers.read.desc", defaultValue: "账户 Workers 脚本列表。")
+            ),
+            .init(
+                id: "analytics.read",
+                title: String(localized: "permission.cap.analytics.read.title", defaultValue: "Analytics 读取"),
+                module: .analytics,
+                checkMode: .hybrid,
+                requiredAnyOf: [analyticsRead],
+                probe: .zoneAnalyticsRead,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+                description: String(localized: "permission.cap.analytics.read.desc", defaultValue: "Analytics 页面与 Widget 流量刷新。")
+            ),
+            .init(
+                id: "shortcuts.zones.read",
+                title: String(localized: "permission.cap.shortcuts.zones.read.title", defaultValue: "快捷指令 - Zone 列表"),
+                module: .shortcuts,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [zoneRead],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+                description: String(localized: "permission.cap.shortcuts.zones.read.desc", defaultValue: "List Zones 快捷指令。")
+            ),
+            .init(
+                id: "shortcuts.cache.purge",
+                title: String(localized: "permission.cap.shortcuts.cache.purge.title", defaultValue: "快捷指令 - 缓存清理"),
+                module: .shortcuts,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [cachePurge],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+                description: String(localized: "permission.cap.shortcuts.cache.purge.desc", defaultValue: "Purge Cache 快捷指令。")
+            ),
+            .init(
+                id: "shortcuts.dns.write",
+                title: String(localized: "permission.cap.shortcuts.dns.write.title", defaultValue: "快捷指令 - DNS 创建"),
+                module: .shortcuts,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [dnsWrite],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+                description: String(localized: "permission.cap.shortcuts.dns.write.desc", defaultValue: "Create DNS Record 快捷指令。")
+            ),
+            .init(
+                id: "widget.zone.read",
+                title: String(localized: "permission.cap.widget.zone.read.title", defaultValue: "Widget - Zone 目录同步"),
+                module: .widget,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [zoneRead],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+                description: String(localized: "permission.cap.widget.zone.read.desc", defaultValue: "Widget Zone catalog/status 同步。")
+            ),
+            .init(
+                id: "widget.analytics.read",
+                title: String(localized: "permission.cap.widget.analytics.read.title", defaultValue: "Widget - 流量摘要同步"),
+                module: .widget,
+                checkMode: .tokenDetails,
+                requiredAnyOf: [analyticsRead],
+                probe: nil,
+                sourceURL: "https://developers.cloudflare.com/fundamentals/api/reference/permissions/",
+                description: String(localized: "permission.cap.widget.analytics.read.desc", defaultValue: "Widget traffic snapshot 同步。")
+            ),
+        ]
+    }
 }

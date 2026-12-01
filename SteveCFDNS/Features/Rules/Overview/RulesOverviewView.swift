@@ -1,9 +1,27 @@
 import SwiftUI
 
+private struct OptionalBadge: ViewModifier {
+    let count: Int
+
+    func body(content: Content) -> some View {
+        if count > 0 {
+            content.badge(count)
+        } else {
+            content
+        }
+    }
+}
+
+enum RulesOverviewZoomSource: Hashable {
+    case phase(RulesetPhase.ID)
+    case legacyPageRules
+}
+
 struct RulesOverviewView: View {
 
     @Environment(\.apiClient) private var apiClient
     @State private var viewModel: RulesOverviewViewModel
+    @Namespace private var zoomNamespace
 
     private let zoneId: String
 
@@ -15,88 +33,85 @@ struct RulesOverviewView: View {
     var body: some View {
         List {
             ForEach(RulesetPhaseCategory.allCases, id: \.rawValue) { category in
-                Section {
+                Section(category.displayTitle) {
                     ForEach(category.phases) { phase in
-                        NavigationLink {
-                            PhaseRulesListView(
-                                apiClient: apiClient,
-                                zoneId: zoneId,
-                                phase: phase
-                            )
-                        } label: {
-                            phaseRow(phase: phase, category: category)
-                        }
+                        phaseNavigationLink(phase: phase, category: category)
                     }
-                } header: {
-                    Label(category.displayTitle, systemImage: category.iconName)
                 }
             }
 
-            Section {
+            Section(L10n.rulesLegacySection) {
                 NavigationLink {
                     PageRuleListView(
-                        repository: PageRuleRepository(apiClient: apiClient, zoneId: zoneId)
+                        repository: PageRuleRepository(apiClient: apiClient, zoneId: zoneId),
+                        navigationZoomSourceID: .legacyPageRules,
+                        navigationZoomNamespace: zoomNamespace
                     )
                 } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(L10n.pageRulesTitle)
-                                Spacer()
-                                Text(L10n.rulesLegacySection)
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(.orange)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(.orange.opacity(0.12), in: Capsule())
-                            }
-                            Text(L10n.rulesLegacyPageRulesHint)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "arrow.triangle.branch")
-                            .foregroundStyle(.orange)
-                    }
+                    NativeNavigationRowLabel(
+                        title: L10n.pageRulesTitle,
+                        subtitle: L10n.rulesLegacyPageRulesHint,
+                        systemImage: "arrow.triangle.branch",
+                        tint: .secondary
+                    )
                 }
-            } header: {
-                Label(L10n.rulesLegacySection, systemImage: "clock.arrow.circlepath")
+                .adaptiveMatchedTransitionSource(
+                    id: RulesOverviewZoomSource.legacyPageRules,
+                    in: zoomNamespace
+                )
             }
         }
-        .listStyle(.insetGrouped)
+        .platformInsetGroupedListStyle()
+        .adaptiveToolbarMinimization()
         .navigationTitle(L10n.rulesetsTitle)
+        .platformNavigationTitleDisplayModeInline()
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
         .overlay {
             if viewModel.isLoading && viewModel.phaseSummaries.isEmpty {
                 ProgressView()
+                    .frame(maxWidth: .infinity)
             }
+        }
+        .alert(L10n.error, isPresented: Binding(
+            get: { viewModel.showError },
+            set: { if !$0 { viewModel.showError = false } }
+        )) {
+            Button(L10n.ok) {}
+        } message: {
+            Text(viewModel.error?.localizedDescription ?? "")
         }
     }
 
-    private func phaseRow(phase: RulesetPhase, category: RulesetPhaseCategory) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(phase.displayTitle)
-                    Spacer()
-                    if let summaries = viewModel.phaseSummaries[category],
-                       let summary = summaries.first(where: { $0.phase == phase }),
-                       summary.ruleCount > 0 {
-                        Text(L10n.rulesetsPhaseCount(summary.ruleCount))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Text(phase.displaySubtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-        } icon: {
-            Image(systemName: phase.iconName)
-                .foregroundStyle(iconColor(for: category))
+    private func phaseNavigationLink(
+        phase: RulesetPhase,
+        category: RulesetPhaseCategory
+    ) -> some View {
+        let ruleCount = viewModel.phaseSummaries[category]?
+            .first(where: { $0.phase == phase })?.ruleCount ?? 0
+        let sourceID = RulesOverviewZoomSource.phase(phase.id)
+        return NavigationLink {
+            PhaseRulesListView(
+                apiClient: apiClient,
+                zoneId: zoneId,
+                phase: phase,
+                navigationZoomSourceID: sourceID,
+                navigationZoomNamespace: zoomNamespace
+            )
+        } label: {
+            phaseRow(phase: phase, category: category)
         }
+        .adaptiveMatchedTransitionSource(id: sourceID, in: zoomNamespace)
+        .modifier(OptionalBadge(count: ruleCount))
+    }
+
+    private func phaseRow(phase: RulesetPhase, category: RulesetPhaseCategory) -> some View {
+        NativeNavigationRowLabel(
+            title: phase.displayTitle,
+            subtitle: phase.displaySubtitle,
+            systemImage: phase.iconName,
+            tint: iconColor(for: category)
+        )
     }
 
     private func iconColor(for category: RulesetPhaseCategory) -> Color {
@@ -109,4 +124,12 @@ struct RulesOverviewView: View {
         case .advanced: .indigo
         }
     }
+}
+#Preview("Rules Overview") {
+    let previewAPIClient = CloudflareAPIClient()
+
+    NavigationStack {
+        RulesOverviewView(zoneId: "preview-zone-id", apiClient: previewAPIClient)
+    }
+    .environment(\.apiClient, previewAPIClient)
 }

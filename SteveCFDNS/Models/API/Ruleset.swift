@@ -53,11 +53,12 @@ nonisolated struct RulesetRule: Codable, Identifiable, Sendable {
     let description: String?
     let enabled: Bool
     let actionParameters: [String: RulesetJSONValue]?
+    let ratelimit: RulesetRateLimit?
     let position: RulesetRulePosition?
     let lastUpdated: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, action, expression, description, enabled, position
+        case id, action, expression, description, enabled, ratelimit, position
         case actionParameters = "action_parameters"
         case lastUpdated = "last_updated"
     }
@@ -69,6 +70,7 @@ nonisolated struct RulesetRule: Codable, Identifiable, Sendable {
         description: String?,
         enabled: Bool,
         actionParameters: [String: RulesetJSONValue]?,
+        ratelimit: RulesetRateLimit? = nil,
         position: RulesetRulePosition?,
         lastUpdated: Date?
     ) {
@@ -78,6 +80,7 @@ nonisolated struct RulesetRule: Codable, Identifiable, Sendable {
         self.description = description
         self.enabled = enabled
         self.actionParameters = actionParameters
+        self.ratelimit = ratelimit
         self.position = position
         self.lastUpdated = lastUpdated
     }
@@ -90,8 +93,42 @@ nonisolated struct RulesetRule: Codable, Identifiable, Sendable {
         description = try container.decodeIfPresent(String.self, forKey: .description)
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         actionParameters = try container.decodeIfPresent([String: RulesetJSONValue].self, forKey: .actionParameters)
+        ratelimit = try container.decodeIfPresent(RulesetRateLimit.self, forKey: .ratelimit)
         position = try container.decodeIfPresent(RulesetRulePosition.self, forKey: .position)
         lastUpdated = try container.decodeIfPresent(Date.self, forKey: .lastUpdated)
+    }
+}
+
+nonisolated struct RulesetRateLimit: Codable, Sendable, Hashable {
+    let characteristics: [String]
+    let period: Int
+    let requestsPerPeriod: Int
+    let mitigationTimeout: Int
+    let countingExpression: String?
+    let requestsToOrigin: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case characteristics, period
+        case requestsPerPeriod = "requests_per_period"
+        case mitigationTimeout = "mitigation_timeout"
+        case countingExpression = "counting_expression"
+        case requestsToOrigin = "requests_to_origin"
+    }
+
+    init(
+        characteristics: [String] = ["ip.src", "cf.colo.id"],
+        period: Int = 60,
+        requestsPerPeriod: Int = 100,
+        mitigationTimeout: Int = 600,
+        countingExpression: String? = nil,
+        requestsToOrigin: Bool? = nil
+    ) {
+        self.characteristics = characteristics
+        self.period = period
+        self.requestsPerPeriod = requestsPerPeriod
+        self.mitigationTimeout = mitigationTimeout
+        self.countingExpression = countingExpression
+        self.requestsToOrigin = requestsToOrigin
     }
 }
 
@@ -157,13 +194,6 @@ nonisolated enum RulesetJSONValue: Codable, Sendable {
     }
 }
 
-nonisolated struct RulesetCreateBody: Codable, Sendable {
-    let name: String
-    let description: String?
-    let kind: String
-    let phase: String
-    let rules: [RulesetRuleCreateBody]
-}
 
 nonisolated struct RulesetRuleCreateBody: Codable, Sendable {
     let action: String
@@ -171,10 +201,27 @@ nonisolated struct RulesetRuleCreateBody: Codable, Sendable {
     let description: String?
     let enabled: Bool
     let actionParameters: [String: RulesetJSONValue]?
+    let ratelimit: RulesetRateLimit?
 
     enum CodingKeys: String, CodingKey {
-        case action, expression, description, enabled
+        case action, expression, description, enabled, ratelimit
         case actionParameters = "action_parameters"
+    }
+
+    init(
+        action: String,
+        expression: String,
+        description: String?,
+        enabled: Bool,
+        actionParameters: [String: RulesetJSONValue]?,
+        ratelimit: RulesetRateLimit? = nil
+    ) {
+        self.action = action
+        self.expression = expression
+        self.description = description
+        self.enabled = enabled
+        self.actionParameters = actionParameters
+        self.ratelimit = ratelimit
     }
 }
 
@@ -184,9 +231,26 @@ nonisolated struct RulesetRuleUpdateBody: Codable, Sendable {
     let description: String?
     let enabled: Bool?
     let actionParameters: [String: RulesetJSONValue]?
+    let ratelimit: RulesetRateLimit?
 
     enum CodingKeys: String, CodingKey {
-        case action, expression, description, enabled
+        case action, expression, description, enabled, ratelimit
         case actionParameters = "action_parameters"
+    }
+
+    init(
+        action: String?,
+        expression: String?,
+        description: String?,
+        enabled: Bool?,
+        actionParameters: [String: RulesetJSONValue]?,
+        ratelimit: RulesetRateLimit? = nil
+    ) {
+        self.action = action
+        self.expression = expression
+        self.description = description
+        self.enabled = enabled
+        self.actionParameters = actionParameters
+        self.ratelimit = ratelimit
     }
 }

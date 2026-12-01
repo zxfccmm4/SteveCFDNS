@@ -29,8 +29,13 @@ nonisolated struct WidgetTrafficSnapshotV2: Codable, Hashable, Sendable {
     let updatedAt: Date
 }
 
+nonisolated struct WidgetRefreshTarget: Hashable, Sendable {
+    let zoneId: String
+    let rangeDays: Int
+}
+
 enum WidgetDataSync {
-    static let appGroupID = "group.me.surgeee.SteveCFDNS.shared"
+    static let appGroupID = "group.com.surgeee.stevecfdns"
 
     private static let zoneCatalogKey = "widget.zone.catalog.v2"
     private static let zoneStatusByZoneKey = "widget.zone.status.byZone.v2"
@@ -80,8 +85,6 @@ enum WidgetDataSync {
         if !removedZoneIDs.isEmpty {
             removeZonePayloads(zoneIDs: removedZoneIDs, defaults: defaults)
         }
-
-        reloadAllTimelines()
     }
 
     static func syncZoneStatus(accountId: String, zones: [Zone]) {
@@ -107,7 +110,6 @@ enum WidgetDataSync {
         }
 
         save(statusByZone, forKey: zoneStatusByZoneKey, defaults: defaults)
-        WidgetCenter.shared.reloadTimelines(ofKind: zoneStatusWidgetKind)
     }
 
     static func syncTraffic(zoneId: String, rangeDays: Int, summary: ZoneAnalyticsSummary) {
@@ -129,16 +131,21 @@ enum WidgetDataSync {
         save(trafficByZone, forKey: trafficByZoneKey, defaults: defaults)
     }
 
-    static func loadConfiguredZoneIDs() -> [String] {
+    static func loadConfiguredTargets() -> [WidgetRefreshTarget] {
         guard let defaults = sharedDefaults() else { return [] }
         let usage = decode([String: Date].self, forKey: configuredZonesKey, defaults: defaults) ?? [:]
-        return usage.keys.sorted()
+        return usage.keys.compactMap { key in
+            let parts = key.split(separator: "|", maxSplits: 1)
+            guard let zoneId = parts.first.map(String.init) else { return nil }
+            let rangeDays = parts.count > 1 ? Int(parts[1]) ?? 1 : 1
+            return WidgetRefreshTarget(zoneId: zoneId, rangeDays: rangeDays)
+        }
     }
 
-    static func touchConfiguredZone(zoneId: String, at date: Date = Date()) {
+    static func touchConfiguredZone(zoneId: String, rangeDays: Int, at date: Date = Date()) {
         guard let defaults = sharedDefaults() else { return }
         var usage = decode([String: Date].self, forKey: configuredZonesKey, defaults: defaults) ?? [:]
-        usage[zoneId] = date
+        usage["\(zoneId)|\(rangeDays)"] = date
         save(usage, forKey: configuredZonesKey, defaults: defaults)
     }
 
@@ -189,23 +196,24 @@ enum WidgetDataSync {
         reloadAllTimelines()
     }
 
-    // Legacy API wrappers to keep existing call sites compiling during rollout.
-    static func updateZoneSnapshot(from zones: [Zone]) {
-        guard let first = zones.first else { return }
-        syncZoneCatalog(accountId: first.account.id, accountLabel: first.account.name, zones: zones)
-        syncZoneStatus(accountId: first.account.id, zones: zones)
-    }
-
-    static func updateTrafficSnapshot(zoneId: String, summary: ZoneAnalyticsSummary) {
-        syncTraffic(zoneId: zoneId, rangeDays: 1, summary: summary)
-    }
-
-    private static func sharedDefaults() -> UserDefaults? {
-        guard let defaults = UserDefaults(suiteName: appGroupID) else {
-            assertionFailure("App Group defaults unavailable: \(appGroupID)")
+    private static let cachedSharedDefaults: UserDefaults? = {
+        #if os(macOS)
+        let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+        guard isRunningTests else { return nil }
+        return UserDefaults(suiteName: "com.surgeee.stevecfdns.mac.tests.widgetsync")
+        #else
+        #if !targetEnvironment(simulator)
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) != nil else {
             return nil
         }
-        return defaults
+        #endif
+        return UserDefaults(suiteName: appGroupID)
+        #endif
+    }()
+
+    private static func sharedDefaults() -> UserDefaults? {
+        cachedSharedDefaults
     }
 
     private static func loadZoneCatalog(defaults: UserDefaults) -> [WidgetZoneCatalogItem] {
@@ -260,6 +268,7 @@ enum WidgetDataSync {
     }
 
     static func reloadAllTimelines() {
+        #if !os(macOS)
         WidgetCenter.shared.reloadTimelines(ofKind: zoneStatusWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: trafficOverviewWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: trafficMetricsWidgetKind)
@@ -268,5 +277,6 @@ enum WidgetDataSync {
         WidgetCenter.shared.reloadTimelines(ofKind: zoneHighlightWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: zoneMonitorWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: multiZoneCompareWidgetKind)
+        #endif
     }
 }

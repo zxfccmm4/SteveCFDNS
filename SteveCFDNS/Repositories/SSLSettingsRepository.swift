@@ -28,4 +28,18 @@ final class SSLSettingsRepository {
         )
         return response.result
     }
+
+    func fetchStringSetting(_ settingId: String) async throws -> ZoneStringSettingResult {
+        let response: APIResponse<ZoneStringSettingResult> = try await apiClient.request(
+            .getZoneStringSetting(zoneId: zoneId, settingId: settingId)
+        )
+        return response.result
+    }
+
+    func updateStringSetting(_ settingId: String, value: String) async throws -> ZoneStringSettingResult {
+        let response: APIResponse<ZoneStringSettingResult> = try await apiClient.request(
+            .updateZoneStringSetting(zoneId: zoneId, settingId: settingId, value: value)
+        )
+        return response.result
+    }
 }

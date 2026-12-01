@@ -115,8 +115,8 @@ final class TokenPermissionRepository {
             let verify = try await dependencies.verifyToken()
             let status: TokenCapabilityStatus = verify.status.lowercased() == "active" ? .granted : .failed
             let detail = verify.status.lowercased() == "active"
-                ? "Token 状态为 active。"
-                : "Token 状态为 \(verify.status)。"
+                ? L10n.permissionVerifyActive
+                : L10n.permissionVerifyStatus(verify.status)
             return (
                 TokenCapabilityResult(
                     id: spec.id,
@@ -137,7 +137,7 @@ final class TokenPermissionRepository {
                     spec,
                     error: error,
                     evidenceEndpoint: "/user/tokens/verify",
-                    defaultDetail: "无法验证 Token。"
+                    defaultDetail: L10n.permissionVerifyFailed
                 ),
                 nil
             )
@@ -157,7 +157,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .unverified,
-                detail: "未获取到 Token ID，写权限项将标记为未校验。",
+                detail: L10n.permissionTokenDetailsMissingID,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: "/user/tokens/{token_id}",
@@ -174,7 +174,7 @@ final class TokenPermissionRepository {
                     title: spec.title,
                     module: spec.module,
                     status: .granted,
-                    detail: "已读取 Token 明细，可对写权限执行静态强校验。",
+                    detail: L10n.permissionTokenDetailsLoaded,
                     checkMode: spec.checkMode,
                     requiredPermissions: spec.requiredAnyOf,
                     evidenceEndpoint: "/user/tokens/{token_id}",
@@ -188,7 +188,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .unverified,
-                detail: "Token 明细未返回可用的 permission groups（通常需补充 API Tokens Write），写权限将标记为未校验。",
+                detail: L10n.permissionTokenDetailsMissingGroups,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: "/user/tokens/{token_id}",
@@ -200,14 +200,14 @@ final class TokenPermissionRepository {
                 spec,
                 error: error,
                 evidenceEndpoint: "/user/tokens/{token_id}",
-                defaultDetail: "无法读取 Token 明细。"
+                defaultDetail: L10n.permissionTokenDetailsFailed
             )
             let result = TokenCapabilityResult(
                 id: fallback.id,
                 title: fallback.title,
                 module: fallback.module,
                 status: .unverified,
-                detail: "当前 Token 无法读取明细（通常需补充 API Tokens Read/Write），写权限将标记为未校验。",
+                detail: L10n.permissionTokenDetailsUnreadable,
                 checkMode: fallback.checkMode,
                 requiredPermissions: fallback.requiredPermissions,
                 evidenceEndpoint: fallback.evidenceEndpoint,
@@ -241,7 +241,7 @@ final class TokenPermissionRepository {
         let spec = capabilitySpec(for: "zones.read")
         do {
             let zones = try await dependencies.listZones()
-            let detail = "可读取 Zone 列表（共 \(zones.count) 个）。"
+            let detail = L10n.permissionZonesReadCount(zones.count)
             let result = TokenCapabilityResult(
                 id: spec.id,
                 title: spec.title,
@@ -260,7 +260,7 @@ final class TokenPermissionRepository {
                     spec,
                     error: error,
                     evidenceEndpoint: "/zones",
-                    defaultDetail: "无法读取 Zone 列表。"
+                    defaultDetail: L10n.permissionZonesReadFailed
                 ),
                 []
             )
@@ -271,7 +271,7 @@ final class TokenPermissionRepository {
         let spec = capabilitySpec(for: "accounts.read")
         do {
             let accounts = try await dependencies.listAccounts()
-            let detail = "可读取 Account 列表（共 \(accounts.count) 个）。"
+            let detail = L10n.permissionAccountsReadCount(accounts.count)
             let result = TokenCapabilityResult(
                 id: spec.id,
                 title: spec.title,
@@ -290,7 +290,7 @@ final class TokenPermissionRepository {
                     spec,
                     error: error,
                     evidenceEndpoint: "/accounts",
-                    defaultDetail: "无法读取 Account 列表。"
+                    defaultDetail: L10n.permissionAccountsReadFailed
                 ),
                 []
             )
@@ -336,7 +336,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .skipped,
-                detail: "缺少运行态上下文（Zone/Account），未执行探测。",
+                detail: L10n.permissionProbeMissingContext,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: nil,
@@ -359,7 +359,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .granted,
-                detail: "该能力无额外权限要求。",
+                detail: L10n.permissionNoExtraRequired,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: nil,
@@ -371,12 +371,12 @@ final class TokenPermissionRepository {
             let detail: String
             if let apiError = tokenDetailsError as? APIError {
                 if case .forbidden = apiError {
-                    detail = "未读取到 Token 明细（缺少 API Tokens Read/Write），该权限项未强校验。"
+                    detail = L10n.permissionTokenDetailsForbiddenUnverified
                 } else {
-                    detail = "Token 明细不可用，该权限项未强校验。"
+                    detail = L10n.permissionTokenDetailsUnavailableUnverified
                 }
             } else {
-                detail = "Token 明细不可用，该权限项未强校验。"
+                detail = L10n.permissionTokenDetailsUnavailableUnverified
             }
 
             return TokenCapabilityResult(
@@ -402,7 +402,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .granted,
-                detail: "Token 明细显示已包含该能力所需权限。",
+                detail: L10n.permissionTokenDetailsGranted,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: "/user/tokens/{token_id}",
@@ -415,7 +415,7 @@ final class TokenPermissionRepository {
             title: spec.title,
             module: spec.module,
             status: .denied,
-            detail: "Token 明细中未发现该能力所需权限。",
+            detail: L10n.permissionTokenDetailsDenied,
             checkMode: spec.checkMode,
             requiredPermissions: spec.requiredAnyOf,
             evidenceEndpoint: "/user/tokens/{token_id}",
@@ -437,7 +437,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .granted,
-                detail: "探测接口返回成功。",
+                detail: L10n.permissionProbeSucceeded,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: endpoint.path,
@@ -451,7 +451,7 @@ final class TokenPermissionRepository {
                 spec,
                 error: error,
                 evidenceEndpoint: endpoint.path,
-                defaultDetail: "探测接口失败。"
+                defaultDetail: L10n.permissionProbeFailed
             )
         }
     }
@@ -519,7 +519,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .failed,
-                detail: "探测接口返回 401，Token 无效或已过期。",
+                    detail: L10n.permissionProbeUnauthorized,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: endpoint,
@@ -531,7 +531,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .skipped,
-                detail: "探测接口返回 404，当前资源或能力不可用。",
+                    detail: L10n.permissionProbeNotFound,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: endpoint,
@@ -544,7 +544,7 @@ final class TokenPermissionRepository {
                     title: spec.title,
                     module: spec.module,
                     status: .skipped,
-                    detail: "探测接口返回 \(statusCode)，当前套餐或 phase 可能不支持。",
+                    detail: L10n.permissionProbeUnsupportedStatus(statusCode),
                     checkMode: spec.checkMode,
                     requiredPermissions: spec.requiredAnyOf,
                     evidenceEndpoint: endpoint,
@@ -575,7 +575,7 @@ final class TokenPermissionRepository {
                     title: spec.title,
                     module: spec.module,
                     status: .failed,
-                    detail: "接口返回 401，Token 无效或已过期。",
+                    detail: L10n.permissionEndpointUnauthorized,
                     checkMode: spec.checkMode,
                     requiredPermissions: spec.requiredAnyOf,
                     evidenceEndpoint: evidenceEndpoint,
@@ -625,7 +625,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .skipped,
-                detail: "探测接口返回 403，判定为套餐/产品限制（非 Token 权限缺失）。" + suffix,
+                detail: L10n.permissionProbeForbiddenPlanLimited + suffix,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: endpoint,
@@ -637,7 +637,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .denied,
-                detail: "探测接口返回 403，判定为缺少对应权限。" + suffix,
+                detail: L10n.permissionProbeForbiddenMissingPermission + suffix,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: endpoint,
@@ -650,7 +650,7 @@ final class TokenPermissionRepository {
                     title: spec.title,
                     module: spec.module,
                     status: .skipped,
-                    detail: "探测接口返回 403，可能是套餐/产品限制或权限不足（已避免误报，标记为跳过）。" + suffix,
+                    detail: L10n.permissionProbeForbiddenPhaseSkipped + suffix,
                     checkMode: spec.checkMode,
                     requiredPermissions: spec.requiredAnyOf,
                     evidenceEndpoint: endpoint,
@@ -662,7 +662,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .denied,
-                detail: "探测接口返回 403，可能是缺权限，也可能是套餐/产品限制，请结合 Cloudflare 面板确认。" + suffix,
+                detail: L10n.permissionProbeForbiddenUnknown + suffix,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: endpoint,
@@ -686,7 +686,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .skipped,
-                detail: "接口返回 403，判定为套餐/产品限制（非 Token 权限缺失）。" + suffix,
+                detail: L10n.permissionEndpointForbiddenPlanLimited + suffix,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: evidenceEndpoint,
@@ -698,7 +698,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .denied,
-                detail: "接口返回 403，判定为缺少该能力权限。" + suffix,
+                detail: L10n.permissionEndpointForbiddenMissingPermission + suffix,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: evidenceEndpoint,
@@ -710,7 +710,7 @@ final class TokenPermissionRepository {
                 title: spec.title,
                 module: spec.module,
                 status: .denied,
-                detail: "接口返回 403，可能是缺权限，也可能是套餐/产品限制，请结合 Cloudflare 面板确认。" + suffix,
+                detail: L10n.permissionEndpointForbiddenUnknown + suffix,
                 checkMode: spec.checkMode,
                 requiredPermissions: spec.requiredAnyOf,
                 evidenceEndpoint: evidenceEndpoint,
@@ -994,8 +994,30 @@ private extension TokenPermissionRepository.Dependencies {
     static func live(apiClient: CloudflareAPIClient) -> Self {
         Self(
             verifyToken: {
-                let response: APIResponse<TokenVerifyResult> = try await apiClient.request(.verifyToken)
-                return response.result
+                do {
+                    let response: APIResponse<TokenVerifyResult> = try await apiClient.request(.verifyToken)
+                    return response.result
+                } catch {
+                    if let accounts: APIResponse<[Account]> = try? await apiClient.request(.listAccounts),
+                       accounts.success {
+                        for account in accounts.result.prefix(3) {
+                            if let accountVerify: APIResponse<TokenVerifyResult> = try? await apiClient.request(
+                                .verifyAccountToken(accountId: account.id)
+                            ), accountVerify.success {
+                                return accountVerify.result
+                            }
+                        }
+                    }
+                    if let zones: APIResponse<[Zone]> = try? await apiClient.request(.listZones(page: 1, perPage: 1)),
+                       zones.success,
+                       let accountId = zones.result.first?.account.id,
+                       let accountVerify: APIResponse<TokenVerifyResult> = try? await apiClient.request(
+                           .verifyAccountToken(accountId: accountId)
+                       ), accountVerify.success {
+                        return accountVerify.result
+                    }
+                    throw error
+                }
             },
             getTokenDetails: { tokenId in
                 let response: APIResponse<TokenDetails> = try await apiClient.request(.getTokenDetails(tokenId: tokenId))

@@ -64,9 +64,14 @@ final class WidgetDataSyncTests: XCTestCase {
     }
 
     func testConfiguredZoneAndRefreshTimestampHelpers() {
-        WidgetDataSync.touchConfiguredZone(zoneId: "zone-2", at: Date(timeIntervalSince1970: 100))
-        WidgetDataSync.touchConfiguredZone(zoneId: "zone-1", at: Date(timeIntervalSince1970: 200))
-        XCTAssertEqual(WidgetDataSync.loadConfiguredZoneIDs(), ["zone-1", "zone-2"])
+        WidgetDataSync.touchConfiguredZone(zoneId: "zone-2", rangeDays: 1, at: Date(timeIntervalSince1970: 100))
+        WidgetDataSync.touchConfiguredZone(zoneId: "zone-1", rangeDays: 7, at: Date(timeIntervalSince1970: 200))
+        let targets = WidgetDataSync.loadConfiguredTargets()
+            .sorted { $0.zoneId < $1.zoneId }
+        XCTAssertEqual(targets, [
+            WidgetRefreshTarget(zoneId: "zone-1", rangeDays: 7),
+            WidgetRefreshTarget(zoneId: "zone-2", rangeDays: 1),
+        ])
 
         XCTAssertTrue(WidgetDataSync.shouldRefresh(accountId: "acc-1", minInterval: 60))
         WidgetDataSync.touchRefreshTimestamp(accountId: "acc-1", at: Date())
@@ -94,6 +99,7 @@ final class WidgetDataSyncTests: XCTestCase {
             originalNameServers: nil,
             modifiedOn: Date(),
             createdOn: Date(),
+            expiresOn: nil,
             account: ZoneAccount(id: accountId, name: "Account-\(accountId)"),
             plan: nil
         )

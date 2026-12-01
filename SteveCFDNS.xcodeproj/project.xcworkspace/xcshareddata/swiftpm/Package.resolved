@@ -1,0 +1,132 @@
+{
+  "originHash" : "b2ba98faa33a8595c6c657cdaa5d6e012459288fd3e36bf473b62b7763636d40",
+  "pins" : [
+    {
+      "identity" : "alertcontroller",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Lakr233/AlertController.git",
+      "state" : {
+        "revision" : "02806b7fb8424a609ddad9b5a60bb235c63e92cd",
+        "version" : "3.0.0"
+      }
+    },
+    {
+      "identity" : "assistantkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/zxfccmm4/AssistantKit.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "417dc34347167fb9591b4b15af15e3e605309af5"
+      }
+    },
+    {
+      "identity" : "choreographer",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/unixzii/Choreographer",
+      "state" : {
+        "revision" : "04dc84bfe380b8c5910ed7d0607765fddedd0460",
+        "version" : "0.2.0"
+      }
+    },
+    {
+      "identity" : "displaylink",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Lakr233/DisplayLink.git",
+      "state" : {
+        "revision" : "41bea2661e04bebcb1c4f15fc0b6197850100fdd",
+        "version" : "3.0.1"
+      }
+    },
+    {
+      "identity" : "glyphixtextfx",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ktiays/GlyphixTextFx.git",
+      "state" : {
+        "revision" : "0905b4b32a0eb5ef1937b79e5a39aec51ae50c2f",
+        "version" : "2.3.7"
+      }
+    },
+    {
+      "identity" : "listviewkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Lakr233/ListViewKit",
+      "state" : {
+        "revision" : "dcc2b452fdf7a0144dbc872204d32b9b89309103",
+        "version" : "4.7.1"
+      }
+    },
+    {
+      "identity" : "litext",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Lakr233/Litext",
+      "state" : {
+        "revision" : "0c789d2c8eda7f8574175b8e75a39088295579aa",
+        "version" : "3.7.0"
+      }
+    },
+    {
+      "identity" : "lrucache",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/nicklockwood/LRUCache",
+      "state" : {
+        "revision" : "f0570e943ea4445d258113ba73f50cb2b7e564ac",
+        "version" : "1.3.0"
+      }
+    },
+    {
+      "identity" : "markdownview",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Lakr233/MarkdownView",
+      "state" : {
+        "revision" : "c8c029d7f50998554d6ef863b894e329def82ccb",
+        "version" : "4.8.7"
+      }
+    },
+    {
+      "identity" : "respring",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ktiays/Respring",
+      "state" : {
+        "revision" : "2148e8fce312b4dcf76b8f909226b19f3ae38186",
+        "version" : "1.1.0"
+      }
+    },
+    {
+      "identity" : "swift-cmark",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-cmark",
+      "state" : {
+        "revision" : "08ddb528923cc1a6527e02b7a1aee9e516ca749a",
+        "version" : "0.9.0"
+      }
+    },
+    {
+      "identity" : "swift-collections",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-collections",
+      "state" : {
+        "revision" : "88754449ab766a739610b660e117762115fabc9c",
+        "version" : "1.7.6"
+      }
+    },
+    {
+      "identity" : "swiftmath",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mgriebling/SwiftMath",
+      "state" : {
+        "revision" : "fa8244ed032f4a1ade4cb0571bf87d2f1a9fd2d7",
+        "version" : "1.7.3"
+      }
+    },
+    {
+      "identity" : "with",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ktiays/With",
+      "state" : {
+        "revision" : "98edf55b91436b2c13a76fc2b66dc3b34627d8d4",
+        "version" : "2.1.5"
+      }
+    }
+  ],
+  "version" : 3
+}

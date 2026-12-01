@@ -37,21 +37,12 @@ struct ZoneHealthProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<ZoneHealthEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> ZoneHealthEntry {
         let rangeDays = configuration.timeRange.rawValue
-
-        guard WidgetSharedStore.isPro else {
-            return ZoneHealthEntry(
-                date: Date(), zoneName: "Pro", rangeDays: rangeDays,
-                requests: 0, visitors: 0, bandwidth: 0,
-                requestsGoal: 1, visitorsGoal: 1, bandwidthGoal: 1,
-                lastUpdated: nil, state: .proRequired
-            )
-        }
 
         guard let zone = resolveZone(configuration: configuration) else {
             return ZoneHealthEntry(
@@ -62,7 +53,7 @@ struct ZoneHealthProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id, rangeDays: rangeDays)
 
         guard let snapshot = WidgetSharedStore.loadTrafficSnapshot(zoneId: zone.id, rangeDays: rangeDays) else {
             return ZoneHealthEntry(
@@ -141,12 +132,7 @@ private struct ActivityRing: View {
             Circle()
                 .trim(from: 0, to: min(progress, 1.0))
                 .stroke(
-                    AngularGradient(
-                        colors: [ringColor, ringColor.opacity(0.7), ringColor],
-                        center: .center,
-                        startAngle: .degrees(0),
-                        endAngle: .degrees(360 * min(progress, 1.0))
-                    ),
+                    ringColor,
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
@@ -161,11 +147,11 @@ struct ZoneHealthWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: ZoneHealthEntry
 
-    private var isAccented: Bool { renderingMode == .accented }
+    private var isAccented: Bool { renderingMode.isNonFullColor }
 
-    private var reqColor: Color { isAccented ? .primary : .blue }
-    private var uvColor: Color { isAccented ? .primary : .green }
-    private var bwColor: Color { isAccented ? .primary : .purple }
+    private var reqColor: Color { isAccented ? .primary : .accentColor }
+    private var uvColor: Color { isAccented ? .secondary : .green }
+    private var bwColor: Color { isAccented ? Color.secondary.opacity(0.6) : .orange }
 
     private var reqProgress: Double { entry.requestsGoal > 0 ? entry.requests / entry.requestsGoal : 0 }
     private var uvProgress: Double { entry.visitorsGoal > 0 ? entry.visitors / entry.visitorsGoal : 0 }
@@ -184,17 +170,8 @@ struct ZoneHealthWidgetView: View {
     private var smallView: some View {
         VStack(spacing: 0) {
             // Header
-            HStack(spacing: 4) {
-                Image(systemName: "circle.circle")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text(entry.zoneName)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-            }
+            WidgetHeader(title: entry.zoneName, systemImage: "circle.circle")
+            Spacer(minLength: 0)
 
             Spacer()
 
@@ -204,10 +181,8 @@ struct ZoneHealthWidgetView: View {
                     .widgetAccentable()
                 ActivityRing(progress: uvProgress, ringColor: uvColor, lineWidth: 7)
                     .padding(9)
-                    .widgetAccentable()
                 ActivityRing(progress: bwProgress, ringColor: bwColor, lineWidth: 7)
                     .padding(18)
-                    .widgetAccentable()
             }
             .frame(width: 76, height: 76)
 
@@ -215,11 +190,11 @@ struct ZoneHealthWidgetView: View {
 
             // Legend with values
             HStack(spacing: 0) {
-                legendStat(color: reqColor, value: widgetFormattedCompact(entry.requests), label: WidgetL10n.labelReq)
+                WidgetLegendMetric(color: reqColor, value: widgetFormattedCompact(entry.requests), label: WidgetL10n.labelReq)
                 Spacer(minLength: 0)
-                legendStat(color: uvColor, value: widgetFormattedCompact(entry.visitors), label: WidgetL10n.labelUV)
+                WidgetLegendMetric(color: uvColor, value: widgetFormattedCompact(entry.visitors), label: WidgetL10n.labelUV)
                 Spacer(minLength: 0)
-                legendStat(color: bwColor, value: widgetFormattedBandwidth(entry.bandwidth), label: WidgetL10n.labelBW)
+                WidgetLegendMetric(color: bwColor, value: widgetFormattedBandwidth(entry.bandwidth), label: WidgetL10n.labelBW)
             }
         }
         .padding(14)
@@ -237,25 +212,20 @@ struct ZoneHealthWidgetView: View {
                     .widgetAccentable()
                 ActivityRing(progress: uvProgress, ringColor: uvColor, lineWidth: 10)
                     .padding(12)
-                    .widgetAccentable()
                 ActivityRing(progress: bwProgress, ringColor: bwColor, lineWidth: 10)
                     .padding(24)
-                    .widgetAccentable()
             }
             .frame(width: 100, height: 100)
 
             // Right: Stats
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Image(systemName: "circle.circle")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(reqColor)
-                        .widgetAccentable()
-                    Text(entry.zoneName)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
+                WidgetHeader(
+                    title: entry.zoneName,
+                    systemImage: "circle.circle",
+                    iconColor: reqColor,
+                    titleColor: .primary,
+                    iconFont: .caption.weight(.semibold)
+                )
 
                 Spacer(minLength: 4)
 
@@ -286,11 +256,11 @@ struct ZoneHealthWidgetView: View {
 
                 Spacer(minLength: 4)
 
-                if let lastUpdated = entry.lastUpdated {
-                    Text(lastUpdated, style: .time)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                WidgetTimestamp(
+                    date: entry.lastUpdated,
+                    fallback: WidgetStatusHint.text(for: entry.state),
+                    hidesWhenMissing: true
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -302,53 +272,23 @@ struct ZoneHealthWidgetView: View {
 
     // MARK: - Components
 
-    private func legendDot(color: Color, label: String) -> some View {
-        HStack(spacing: 3) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-                .widgetAccentable()
-            Text(label)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func legendStat(color: Color, value: String, label: String) -> some View {
-        VStack(alignment: .center, spacing: 0) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-                .widgetAccentable()
-                .padding(.bottom, 2)
-            Text(value)
-                .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.system(size: 8, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-    }
 
     private func ringStat(color: Color, label: String, value: String, percent: Double) -> some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
-                .widgetAccentable()
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(label)
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 4) {
                     Text(value)
                         .font(.caption.weight(.bold).monospacedDigit())
                         .foregroundStyle(.primary)
                     Text(String(format: "%.0f%%", min(percent * 100, 999)))
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(color)
                 }
             }

@@ -43,17 +43,13 @@ private struct LegacyWidgetTrafficSnapshot: Codable, Hashable {
 }
 
 enum WidgetSharedStore {
-    static let appGroupID = "group.me.surgeee.SteveCFDNS.shared"
+    static let appGroupID = "group.com.surgeee.stevecfdns"
     private static let zoneCatalogKey = "widget.zone.catalog.v2"
     private static let zoneStatusByZoneKey = "widget.zone.status.byZone.v2"
     private static let trafficByZoneKey = "widget.traffic.byZone.v2"
     private static let configuredZonesKey = "widget.configured.zones.v2"
     private static let legacyZoneSnapshotKey = "widget.zone.snapshot"
     private static let legacyTrafficSnapshotKey = "widget.traffic.snapshot"
-
-    static var isPro: Bool {
-        sharedDefaults()?.bool(forKey: "isPro") ?? false
-    }
 
     static func loadZoneCatalog() -> [WidgetZoneCatalogItem] {
         guard let defaults = sharedDefaults() else { return [] }
@@ -134,25 +130,24 @@ enum WidgetSharedStore {
         return nil
     }
 
-    static func loadConfiguredZoneIDs() -> [String] {
-        guard let defaults = sharedDefaults() else { return [] }
-        let usage = decode([String: Date].self, forKey: configuredZonesKey, defaults: defaults) ?? [:]
-        return usage.keys.sorted()
-    }
-
-    static func touchConfiguredZone(zoneId: String, at date: Date = Date()) {
+    static func touchConfiguredZone(zoneId: String, rangeDays: Int, at date: Date = Date()) {
         guard let defaults = sharedDefaults() else { return }
         var usage = decode([String: Date].self, forKey: configuredZonesKey, defaults: defaults) ?? [:]
-        usage[zoneId] = date
+        usage["\(zoneId)|\(rangeDays)"] = date
         save(usage, forKey: configuredZonesKey, defaults: defaults)
     }
 
-    private static func sharedDefaults() -> UserDefaults? {
-        guard let defaults = UserDefaults(suiteName: appGroupID) else {
-            assertionFailure("App Group defaults unavailable: \(appGroupID)")
+    private static let cachedSharedDefaults: UserDefaults? = {
+        #if !targetEnvironment(simulator)
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) != nil else {
             return nil
         }
-        return defaults
+        #endif
+        return UserDefaults(suiteName: appGroupID)
+    }()
+
+    private static func sharedDefaults() -> UserDefaults? {
+        cachedSharedDefaults
     }
 
     private static func decode<T: Decodable>(
@@ -160,7 +155,7 @@ enum WidgetSharedStore {
         forKey key: String,
         defaults: UserDefaults
     ) -> T? {
-        guard let data = defaults.data(forKey: key) else { return nil }
+        guard let data = defaults.data(forKey: key), !data.isEmpty else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
 

@@ -34,7 +34,29 @@ enum WidgetL10n {
     static var timeRange30Days: String {
         String(localized: "widget.timeRange.30days", defaultValue: "30 天")
     }
+
+    // MARK: - Shared Formatting
     
+    static func shortDays(_ days: Int) -> String {
+        String(
+            format: String(localized: "widget.days.short", defaultValue: "%lldD"),
+            locale: Locale.current,
+            Int64(days)
+        )
+    }
+    
+    static func zoneCount(_ count: Int) -> String {
+        String(
+            format: String(localized: "widget.zoneCount", defaultValue: "%lld zones"),
+            locale: Locale.current,
+            Int64(count)
+        )
+    }
+    
+    static var brandCloudflare: String {
+        String(localized: "widget.brand.cloudflare", defaultValue: "Cloudflare")
+    }
+
     static var metricRequests: String {
         String(localized: "widget.metric.requests", defaultValue: "Requests")
     }
@@ -100,7 +122,7 @@ enum WidgetL10n {
     }
     
     static var labelVisitors: String {
-        String(localized: "widget.label.visitors", defaultValue: "Visitors")
+        String(localized: "widget.label.visitors", defaultValue: "访客峰值")
     }
     
     static var labelBandwidth2: String {
@@ -129,14 +151,6 @@ enum WidgetL10n {
         String(localized: "widget.status.synced", defaultValue: "已同步")
     }
     
-    static var statusProRequired: String {
-        String(localized: "widget.status.proRequired", defaultValue: "升级 Pro 解锁")
-    }
-    
-    static var statusProRequiredWidget: String {
-        String(localized: "widget.status.proRequiredWidget", defaultValue: "升级 Pro 解锁小组件")
-    }
-    
     static var statusPleaseConfigureZone: String {
         String(localized: "widget.status.pleaseConfigureZone", defaultValue: "请先配置 Zone")
     }
@@ -147,10 +161,6 @@ enum WidgetL10n {
     
     static var statusZoneNotSelected: String {
         String(localized: "widget.status.zoneNotSelected", defaultValue: "未选择 Zone")
-    }
-    
-    static var statusNeedsPro: String {
-        String(localized: "widget.status.needsPro", defaultValue: "需要 Pro")
     }
     
     static var statusNoZoneData: String {

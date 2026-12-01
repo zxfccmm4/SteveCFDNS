@@ -3,12 +3,40 @@ import UniformTypeIdentifiers
 
 // MARK: - DNS Record List View
 
+private enum RecordSheet: Identifiable {
+    case add
+    case edit(DNSRecord)
+
+    var id: String {
+        switch self {
+        case .add: return "add"
+        case .edit(let record): return "edit-\(record.id)"
+        }
+    }
+
+    var zoomSourceRecordID: String? {
+        switch self {
+        case .add:
+            return nil
+        case .edit(let record):
+            return record.id
+        }
+    }
+}
+
 struct DNSRecordListView: View {
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.adaptiveAppearsActive) private var appearsActive
+    @Environment(\.accessibilityShowBorders) private var showBorders
     @State private var viewModel: DNSRecordListViewModel
-    @State private var showAddRecord = false
-    @State private var editingRecord: DNSRecord?
+    @Namespace private var zoomNamespace
+    @State private var activeSheet: RecordSheet?
     @State private var showFileImporter = false
+    @State private var recordToToggleProxy: DNSRecord?
+    @State private var recordToDelete: DNSRecord?
+    @State private var successFeedback = 0
+    @State private var errorFeedback = 0
     private let repository: DNSRecordRepository
 
     init(repository: DNSRecordRepository) {
@@ -16,144 +44,235 @@ struct DNSRecordListView: View {
         _viewModel = State(initialValue: DNSRecordListViewModel(repository: repository))
     }
 
+    private var addRecordButton: some View {
+        Button(L10n.add, systemImage: "plus") {
+            activeSheet = .add
+        }
+        .accessibilityLabel(L10n.dnsAddTitle)
+    }
+
+    private var proxyAlertBinding: Binding<Bool> {
+        Binding(
+            get: { recordToToggleProxy != nil },
+            set: { if !$0 { recordToToggleProxy = nil } }
+        )
+    }
+
+    private var proxyAlertTitle: String {
+        recordToToggleProxy.map { L10n.dnsProxyConfirmTitle($0.proxied) } ?? ""
+    }
+
+    private var proxyAlertMessage: String {
+        recordToToggleProxy.map { L10n.dnsProxyConfirmMessage($0.name, $0.proxied) } ?? ""
+    }
+
+    private var deleteDialogBinding: Binding<Bool> {
+        Binding(
+            get: { recordToDelete != nil },
+            set: { if !$0 { recordToDelete = nil } }
+        )
+    }
+
+    private var deleteDialogTitle: String {
+        recordToDelete.map { L10n.dnsDeleteConfirmTitle($0.name) } ?? ""
+    }
+
+    private func confirmProxyToggle() {
+        guard let record = recordToToggleProxy else { return }
+        recordToToggleProxy = nil
+        Task {
+            if await viewModel.toggleProxy(record: record) { successFeedback += 1 }
+        }
+    }
+
+    private func confirmDelete() {
+        guard let record = recordToDelete else { return }
+        recordToDelete = nil
+        Task {
+            if await viewModel.deleteRecord(record) { successFeedback += 1 }
+        }
+    }
+
     var body: some View {
-        List {
-            if !viewModel.filteredRecords.isEmpty {
-                ForEach(viewModel.filteredRecords) { record in
-                    DNSRecordRowView(record: record) {
-                        Task { await viewModel.toggleProxy(record: record) }
-                    } onEdit: {
-                        editingRecord = record
+        let rows = viewModel.filteredRecords
+
+        return List {
+            if viewModel.isShowingStaleCache {
+                Section {
+                    StaleCacheBannerView {
+                        Task { await viewModel.refresh() }
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        editingRecord = record
+                }
+                .listRowBackground(Color.orange.opacity(0.08))
+            }
+
+            if !viewModel.isInitialLoading && !viewModel.records.isEmpty {
+                Section {
+                    typeFilterStrip
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+
+            if viewModel.isInitialLoading {
+                Section {
+                    ForEach(0..<8, id: \.self) { _ in
+                        SkeletonDNSRow()
                     }
-                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                        Button {
-                            editingRecord = record
-                        } label: {
-                            Label(L10n.edit, systemImage: "pencil")
+                }
+            } else if !rows.isEmpty {
+                Section {
+                    ForEach(rows) { record in
+                        DNSRecordRowView(record: record, zoomNamespace: zoomNamespace) {
+                            recordToToggleProxy = record
+                        } onEdit: {
+                            activeSheet = .edit(record)
                         }
-                        .tint(.blue)
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button(role: .destructive) {
-                            Task { await viewModel.deleteRecord(record) }
-                        } label: {
-                            Label(L10n.delete, systemImage: "trash")
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            Button {
+                                activeSheet = .edit(record)
+                            } label: {
+                                Label(L10n.edit, systemImage: "pencil")
+                            }
+                            .tint(.accentColor)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                recordToDelete = record
+                            } label: {
+                                Label(L10n.delete, systemImage: "trash")
+                            }
                         }
                     }
+                } header: {
+                    Text("\(rows.count) \(L10n.dnsTitle)")
+                        .font(.footnote)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(rows.count)))
+                        .textCase(nil)
                 }
             }
 
-            if viewModel.isLoading {
-                if viewModel.records.isEmpty {
-                    ForEach(0..<8, id: \.self) { _ in
-                        SkeletonDNSRow()
-                            .listRowSeparator(.hidden)
-                    }
-                } else {
-                    HStack {
-                        Spacer()
+            if viewModel.canLoadMore, !viewModel.isInitialLoading {
+                Section {
+                    if viewModel.isBackgroundLoading {
                         ProgressView()
-                        Spacer()
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Button {
+                            Task { await viewModel.loadNextPage() }
+                        } label: {
+                            Text(L10n.loadMore)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .disabled(viewModel.isLoading)
                     }
-                    .listRowSeparator(.hidden)
                 }
             }
         }
+        .platformInsetGroupedListStyle()
+        .navigationTitle(L10n.dnsTitle)
+        .platformNavigationTitleDisplayModeInline()
         .searchable(text: $viewModel.searchText, prompt: L10n.dnsSearchPrompt)
+        .adaptiveSearchToolbarMinimize()
         .refreshable {
             await viewModel.refresh()
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showAddRecord = true
-                } label: {
-                    Image(systemName: "plus")
-                }
-            }
-
-            ToolbarItem(placement: .secondaryAction) {
-                Menu {
-                    Button {
-                        Task { await viewModel.exportRecords() }
-                    } label: {
-                        Label(L10n.dnsExportRecords, systemImage: "square.and.arrow.up")
-                    }
-                    .disabled(viewModel.isExporting)
-
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        Label(L10n.dnsImportRecords, systemImage: "square.and.arrow.down")
-                    }
-                    .disabled(viewModel.isImporting)
-
-                    Divider()
-
-                    Button(L10n.all) { viewModel.filterType = nil }
-                    Divider()
-                    ForEach([DNSRecordType.A, .AAAA, .CNAME, .MX, .TXT, .NS, .SRV, .CAA], id: \.self) { type in
-                        Button(type.rawValue) { viewModel.filterType = type }
-                    }
-                } label: {
-                    if viewModel.isExporting {
-                        ProgressView()
-                    } else {
-                        Label(L10n.more, systemImage: viewModel.filterType == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }
-                }
-            }
-        }
         .overlay {
-            if !viewModel.isLoading && viewModel.filteredRecords.isEmpty {
-                ContentUnavailableView(
-                    viewModel.searchText.isEmpty ? L10n.dnsEmpty : L10n.dnsNoMatch,
-                    systemImage: viewModel.searchText.isEmpty ? "server.rack" : "doc.text.magnifyingglass",
-                    description: Text(
-                        viewModel.searchText.isEmpty
-                            ? L10n.dnsEmptyHintAdd
-                            : L10n.zoneEmptyHintSearch
-                    )
-                )
-            }
-        }
-        .sheet(isPresented: $showAddRecord) {
-            NavigationStack {
-                DNSRecordEditView(repository: repository) {
-                    showAddRecord = false
-                    Task { await viewModel.refresh() }
+            if !viewModel.isInitialLoading && rows.isEmpty && !viewModel.showError {
+                if !viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !viewModel.hasActiveFilters {
+                    ContentUnavailableView.search(text: viewModel.searchText)
+                } else {
+                    ContentUnavailableView {
+                        Label(emptyTitle, systemImage: emptyIcon)
+                    } description: {
+                        Text(emptyDescription)
+                    } actions: {
+                        if viewModel.hasActiveFilters {
+                            Button(L10n.dnsClearFilters) {
+                                viewModel.clearFilters()
+                            }
+                            .adaptiveProminentButtonStyle()
+                        } else if viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button(L10n.dnsAddTitle) {
+                                activeSheet = .add
+                            }
+                            .adaptiveProminentButtonStyle()
+                        }
+                    }
                 }
             }
         }
-        .sheet(item: $editingRecord) { record in
+        .toolbar {
+            ToolbarItemGroup(placement: .platformPrimaryAction) {
+                addRecordButton
+            }
+            .adaptiveHighVisibilityPriority()
+        }
+        .adaptiveToolbarOverflowMenu {
+            Button {
+                showFileImporter = true
+            } label: {
+                Label(L10n.dnsImportRecords, systemImage: "square.and.arrow.down")
+            }
+            .disabled(viewModel.isImporting)
+
+            if let exportURL = viewModel.exportURL {
+                ShareLink(item: exportURL) {
+                    Label(L10n.dnsExportRecords, systemImage: "square.and.arrow.up")
+                }
+            } else {
+                Button {
+                    Task {
+                        if await viewModel.exportRecords() { successFeedback += 1 }
+                    }
+                } label: {
+                    Label(L10n.dnsExportRecords, systemImage: "square.and.arrow.up")
+                }
+                .disabled(viewModel.isExporting)
+            }
+        }
+        .adaptiveToolbarMinimization()
+        .onChange(of: viewModel.showDeleteError) { _, newValue in
+            if newValue { errorFeedback += 1 }
+        }
+        .sensoryFeedback(.success, trigger: successFeedback)
+        .sensoryFeedback(.error, trigger: errorFeedback)
+        .sheet(item: $activeSheet) { sheet in
             NavigationStack {
-                DNSRecordEditView(repository: repository, record: record) {
-                    editingRecord = nil
-                    Task { await viewModel.refresh() }
+                switch sheet {
+                case .add:
+                    DNSRecordEditView(repository: repository) {
+                        activeSheet = nil
+                        Task { await viewModel.refresh() }
+                    }
+                case .edit(let record):
+                    DNSRecordEditView(repository: repository, record: record) {
+                        activeSheet = nil
+                        Task { await viewModel.refresh() }
+                    }
                 }
             }
+            .adaptiveZoomNavigationTransition(
+                sourceID: sheet.zoomSourceRecordID,
+                in: zoomNamespace
+            )
         }
         .task {
             if viewModel.records.isEmpty {
                 await viewModel.loadRecords()
             }
         }
-        .sheet(isPresented: Binding(
-            get: { viewModel.exportURL != nil },
-            set: { if !$0 { viewModel.exportURL = nil } }
-        )) {
-            if let url = viewModel.exportURL {
-                ShareSheetView(items: [url])
-            }
+        .task(id: viewModel.exportURL) {
+            if viewModel.exportURL != nil { successFeedback += 1 }
         }
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.text, .plainText]) { result in
             switch result {
             case .success(let url):
-                Task { await viewModel.importRecords(from: url) }
+                Task {
+                    if await viewModel.importRecords(from: url) { successFeedback += 1 }
+                }
             case .failure(let error):
                 viewModel.deleteError = error.localizedDescription
                 viewModel.showDeleteError = true
@@ -164,113 +283,116 @@ struct DNSRecordListView: View {
         } message: {
             Text(L10n.dnsImportSuccessMessage)
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
-                if viewModel.showError {
-                    ErrorBannerView(
-                        message: viewModel.error?.localizedDescription ?? L10n.loadFailed,
-                        actionTitle: L10n.retry,
-                        action: { Task { await viewModel.loadRecords() } },
-                        onDismiss: { viewModel.clearLoadError() }
-                    )
+        .alert(proxyAlertTitle, isPresented: proxyAlertBinding) {
+            Button(L10n.confirm, action: confirmProxyToggle)
+            Button(L10n.cancel, role: .cancel) { recordToToggleProxy = nil }
+        } message: {
+            Text(proxyAlertMessage)
+        }
+        .confirmationDialog(deleteDialogTitle, isPresented: deleteDialogBinding, titleVisibility: .visible) {
+            Button(L10n.delete, role: .destructive, action: confirmDelete)
+            Button(L10n.cancel, role: .cancel) { recordToDelete = nil }
+        } message: {
+            Text(L10n.dnsDeleteConfirmMessage)
+        }
+        .alert(L10n.error, isPresented: $viewModel.showError) {
+            Button(L10n.retry) {
+                Task { await viewModel.loadRecords() }
+            }
+            Button(L10n.cancel, role: .cancel) {
+                viewModel.clearLoadError()
+            }
+        } message: {
+            Text(viewModel.error?.localizedDescription ?? L10n.loadFailed)
+        }
+        .alert(L10n.error, isPresented: $viewModel.showDeleteError) {
+            Button(L10n.ok) {
+                viewModel.clearActionError()
+            }
+        } message: {
+            Text(viewModel.deleteError ?? L10n.loadFailed)
+        }
+    }
+
+    private var availableFilterTypes: [DNSRecordType] {
+        let preferred: [DNSRecordType] = [.A, .AAAA, .CNAME, .TXT, .MX, .NS, .SRV, .CAA, .PTR]
+        let present = Set(viewModel.records.map(\.type))
+        let matched = preferred.filter { present.contains($0) }
+        return matched.isEmpty ? [.A, .AAAA, .CNAME, .TXT, .MX] : matched
+    }
+
+    private var typeFilterStrip: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                filterChip(title: L10n.all, isSelected: viewModel.filterType == nil) {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                        viewModel.filterType = nil
+                    }
                 }
 
-                if viewModel.showDeleteError, let message = viewModel.deleteError {
-                    ErrorBannerView(
-                        message: message,
-                        actionTitle: nil,
-                        action: nil,
-                        onDismiss: { viewModel.clearActionError() }
-                    )
+                ForEach(availableFilterTypes, id: \.self) { type in
+                    filterChip(title: type.rawValue, isSelected: viewModel.filterType == type) {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                            viewModel.filterType = (viewModel.filterType == type) ? nil : type
+                        }
+                    }
                 }
             }
+            .padding(.horizontal, 4)
         }
+        .scrollIndicators(.hidden)
+    }
+
+    private func filterChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        let activeFill = appearsActive ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary.opacity(0.22))
+        let activeForeground: Color = appearsActive ? .white : .primary
+
+        return Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? activeForeground : .primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected ? activeFill : AnyShapeStyle(Color.platformSecondarySystemGroupedBackground),
+                    in: Capsule()
+                )
+                .overlay {
+                    if showBorders && !isSelected {
+                        Capsule()
+                            .strokeBorder(Color.primary.opacity(0.25), lineWidth: 0.75)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var emptyTitle: String {
+        if viewModel.hasActiveFilters { return L10n.dnsFilteredEmpty }
+        return viewModel.searchText.isEmpty ? L10n.dnsEmpty : L10n.dnsNoMatch
+    }
+
+    private var emptyIcon: String {
+        if viewModel.hasActiveFilters { return "line.3.horizontal.decrease.circle" }
+        return viewModel.searchText.isEmpty ? "server.rack" : "doc.text.magnifyingglass"
+    }
+
+    private var emptyDescription: String {
+        if viewModel.hasActiveFilters { return L10n.dnsFilteredEmptyHint }
+        return viewModel.searchText.isEmpty ? L10n.dnsEmptyHintAdd : L10n.zoneEmptyHintSearch
     }
 }
 
-// MARK: - DNS Record Row
 
-private struct DNSRecordRowView: View {
-
-    let record: DNSRecord
-    let onToggleProxy: () -> Void
-    let onEdit: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: record.type.iconName)
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-                    .frame(width: 20)
-                    .accessibilityHidden(true)
-
-                Text(record.type.rawValue)
-                    .font(.caption.bold())
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-
-                Text(shortName)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-
-                Spacer()
-
-                if record.type.supportsProxy {
-                    Button {
-                        onToggleProxy()
-                    } label: {
-                        Image(systemName: "cloud.fill")
-                            .foregroundStyle(record.proxied ? .orange : .gray)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(record.proxied ? L10n.dnsProxyOn : L10n.dnsProxyOff)
-                    .accessibilityHint(L10n.dnsProxyHint)
-                }
-
-                Button {
-                    onEdit()
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.dnsEditRecord)
-            }
-
-            Text(record.content)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-            HStack(spacing: 12) {
-                Text(L10n.dnsTTL(record.ttlDisplay))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-
-                if let comment = record.comment, !comment.isEmpty {
-                    Text(comment)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
-            }
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.dnsA11yRecord(record.type.rawValue, shortName, record.content, record.proxied ? L10n.dnsA11yProxySuffix : ""))
-    }
-
-    private var shortName: String {
-        let name = record.name
-        let zone = record.zoneName
-        if name == zone { return "@" }
-        if name.hasSuffix(".\(zone)") {
-            return String(name.dropLast(zone.count + 1))
-        }
-        return name
+#Preview("DNS Records") {
+    NavigationStack {
+        DNSRecordListView(
+            repository: DNSRecordRepository(
+                apiClient: CloudflareAPIClient(),
+                zoneId: "preview-zone",
+                cacheManager: CacheManager.shared
+            )
+        )
     }
 }

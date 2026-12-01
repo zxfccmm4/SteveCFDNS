@@ -1,0 +1,4 @@
+"Create DNS record in ${applicationName}" = "${applicationName}에서 DNS 레코드 생성";
+"List zones in ${applicationName}" = "${applicationName}에서 도메인 목록 보기";
+"Purge cache in ${applicationName}" = "${applicationName}에서 캐시 지우기";
+"Toggle development mode in ${applicationName}" = "${applicationName}에서 개발 모드 전환";

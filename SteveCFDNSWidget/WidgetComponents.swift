@@ -9,11 +9,11 @@ extension View {
     func adaptiveWidgetGlassBackground(cornerRadius: CGFloat = 16) -> some View {
         self.background {
             if #available(iOS 26.0, *) {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                ConcentricRectangle(corners: .concentric(minimum: .fixed(cornerRadius)), isUniform: true)
                     .fill(.clear)
                     .glassEffect(
                         .regular,
-                        in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        in: ConcentricRectangle(corners: .concentric(minimum: .fixed(cornerRadius)), isUniform: true)
                     )
             } else {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -38,37 +38,46 @@ extension View {
     }
 }
 
+// MARK: - Rendering Mode Helper
+
+extension WidgetRenderingMode {
+    /// True for tinted/accented, vibrant, or clear non-full-color Home Screen modes.
+    var isNonFullColor: Bool {
+        self != .fullColor
+    }
+}
+
 // MARK: - Adaptive Container Background
 
 extension View {
-    /// Container background that uses glass on iOS 26+, `.fill.tertiary` otherwise.
+    /// Uses WidgetKit's native container background so iOS 26/27 Liquid Glass,
+    /// Clear, Tinted, Light, and Dark Home Screen surfaces render without double glass.
     @ViewBuilder
     func adaptiveWidgetContainerBackground() -> some View {
-        if #available(iOS 26.0, *) {
-            self.containerBackground(for: .widget) {
-                Color.clear
-                    .glassEffect(.regular)
-            }
-        } else {
-            self.containerBackground(.fill.tertiary, for: .widget)
-        }
+        self.containerBackground(.fill.tertiary, for: .widget)
     }
 }
 
 // MARK: - Formatting Helpers
 
-func widgetFormattedCompact(_ value: Double) -> String {
+/// Compact number string, or `"--"` when the value is missing or the widget is not configured.
+func widgetFormattedCompact(_ value: Double?, isConfigured: Bool = true) -> String {
+    guard isConfigured, let value, value.isFinite, value >= 0 else { return "--" }
     if value >= 1_000_000 { return String(format: "%.1fM", value / 1_000_000) }
     if value >= 1_000 { return String(format: "%.1fK", value / 1_000) }
     return String(format: "%.0f", value)
 }
 
-func widgetFormattedBandwidth(_ value: Double) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .binary)
+/// Human-readable bandwidth string, or `"--"` when unavailable.
+func widgetFormattedBandwidth(_ value: Double?, isConfigured: Bool = true) -> String {
+    guard isConfigured, let value, value.isFinite, value >= 0 else { return "--" }
+    if value == 0 { return "0 B" }
+    return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .binary)
 }
 
-/// Short bandwidth string without spaces, e.g. "7.9G", "5.2M", "120K"
-func widgetFormattedBandwidthCompact(_ value: Double) -> String {
+/// Short bandwidth string without spaces, e.g. "7.9G", "5.2M", "120K".
+func widgetFormattedBandwidthCompact(_ value: Double?, isConfigured: Bool = true) -> String {
+    guard isConfigured, let value, value.isFinite, value >= 0 else { return "--" }
     if value >= 1_000_000_000 { return String(format: "%.1fG", value / 1_073_741_824) }
     if value >= 1_000_000 { return String(format: "%.1fM", value / 1_048_576) }
     if value >= 1_000 { return String(format: "%.0fK", value / 1_024) }
@@ -88,58 +97,78 @@ struct WidgetAreaChart: View {
         self.lineWidth = lineWidth
     }
 
-    private var lineColor: Color { isAccented ? .primary : .blue }
+    private var lineColor: Color { isAccented ? .primary : .accentColor }
 
     var body: some View {
         GeometryReader { geo in
             let normalized = normalize(points)
-            ZStack {
-                // Gradient fill
-                Path { path in
-                    guard !normalized.isEmpty else { return }
-                    let step = geo.size.width / CGFloat(max(normalized.count - 1, 1))
-                    path.move(to: CGPoint(x: 0, y: geo.size.height))
-                    for (index, value) in normalized.enumerated() {
-                        path.addLine(to: CGPoint(
-                            x: CGFloat(index) * step,
-                            y: geo.size.height * (1 - value)
-                        ))
-                    }
-                    path.addLine(to: CGPoint(
-                        x: CGFloat(normalized.count - 1) * step,
-                        y: geo.size.height
-                    ))
-                    path.closeSubpath()
-                }
-                .fill(
-                    LinearGradient(
-                        colors: [lineColor.opacity(0.3), lineColor.opacity(0.03)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .widgetAccentable()
+            let inset = lineWidth / 2
+            let drawableHeight = max(geo.size.height - lineWidth, 1)
 
-                // Stroke line
-                Path { path in
-                    guard !normalized.isEmpty else { return }
-                    let step = geo.size.width / CGFloat(max(normalized.count - 1, 1))
-                    path.move(to: CGPoint(
-                        x: 0,
-                        y: geo.size.height * (1 - normalized[0])
-                    ))
-                    for (index, value) in normalized.enumerated() where index > 0 {
-                        path.addLine(to: CGPoint(
-                            x: CGFloat(index) * step,
-                            y: geo.size.height * (1 - value)
-                        ))
+            ZStack {
+                if normalized.count == 1 {
+                    let y = inset + drawableHeight * (1 - normalized[0])
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: y))
+                        path.addLine(to: CGPoint(x: geo.size.width, y: y))
                     }
+                    .stroke(
+                        lineColor.opacity(0.65),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, dash: [3, 3])
+                    )
+                    .widgetAccentable()
+
+                    Circle()
+                        .fill(lineColor)
+                        .frame(width: lineWidth * 3, height: lineWidth * 3)
+                        .position(x: geo.size.width / 2, y: y)
+                        .widgetAccentable()
+                } else if normalized.count >= 2 {
+                    let step = geo.size.width / CGFloat(normalized.count - 1)
+
+                    // Gradient area fill fading smoothly into the Liquid Glass container
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: geo.size.height))
+                        for (index, value) in normalized.enumerated() {
+                            path.addLine(to: CGPoint(
+                                x: CGFloat(index) * step,
+                                y: inset + drawableHeight * (1 - value)
+                            ))
+                        }
+                        path.addLine(to: CGPoint(
+                            x: CGFloat(normalized.count - 1) * step,
+                            y: geo.size.height
+                        ))
+                        path.closeSubpath()
+                    }
+                    .fill(
+                        LinearGradient(
+                            colors: [lineColor.opacity(0.26), lineColor.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .widgetAccentable()
+
+                    // Stroke line with half-lineWidth vertical inset to prevent clipping
+                    Path { path in
+                        path.move(to: CGPoint(
+                            x: 0,
+                            y: inset + drawableHeight * (1 - normalized[0])
+                        ))
+                        for (index, value) in normalized.enumerated() where index > 0 {
+                            path.addLine(to: CGPoint(
+                                x: CGFloat(index) * step,
+                                y: inset + drawableHeight * (1 - value)
+                            ))
+                        }
+                    }
+                    .stroke(
+                        lineColor.opacity(0.92),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+                    )
+                    .widgetAccentable()
                 }
-                .stroke(
-                    lineColor.opacity(0.9),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-                )
-                .widgetAccentable()
             }
         }
     }

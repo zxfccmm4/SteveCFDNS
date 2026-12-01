@@ -52,8 +52,8 @@ struct RulesetChip: View {
     let tint: Color
 
     var body: some View {
-        Text(text)
-            .font(.caption.bold())
+        Label(text, systemImage: "tag.fill")
+            .font(.caption.weight(.semibold))
             .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

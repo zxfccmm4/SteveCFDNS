@@ -1,0 +1,4 @@
+"Create DNS record in ${applicationName}" = "使用 ${applicationName} 建立 DNS 記錄";
+"List zones in ${applicationName}" = "使用 ${applicationName} 列出網域";
+"Purge cache in ${applicationName}" = "使用 ${applicationName} 清除快取";
+"Toggle development mode in ${applicationName}" = "使用 ${applicationName} 切換開發模式";

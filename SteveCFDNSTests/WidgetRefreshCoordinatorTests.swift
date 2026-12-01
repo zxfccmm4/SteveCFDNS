@@ -34,7 +34,7 @@ final class WidgetRefreshCoordinatorTests: XCTestCase {
             }
         )
 
-        await WidgetDataSync.touchConfiguredZone(zoneId: "zone-1")
+        await WidgetDataSync.touchConfiguredZone(zoneId: "zone-1", rangeDays: 7)
 
         await coordinator.refreshAllAccountsIfNeeded(
             accounts: [WidgetRefreshAccount(id: "acc-1", label: "Primary", token: "token-1")],
@@ -44,15 +44,14 @@ final class WidgetRefreshCoordinatorTests: XCTestCase {
         let zoneCalls = await zoneLoaderCalls.value()
         let trafficCalls = await trafficLoaderCalls.value()
         XCTAssertEqual(zoneCalls, 1)
-        XCTAssertEqual(trafficCalls, 6)
+        XCTAssertEqual(trafficCalls, 1)
 
         let defaults = UserDefaults(suiteName: await WidgetDataSync.appGroupID) ?? .standard
         let trafficData = defaults.data(forKey: "widget.traffic.byZone.v2")
         let traffic = try? XCTUnwrap(trafficData).flatMap { try JSONDecoder().decode([String: WidgetTrafficSnapshotV2].self, from: $0) }
-        XCTAssertNotNil(traffic?["zone-1|1"])
         XCTAssertNotNil(traffic?["zone-1|7"])
-        XCTAssertNotNil(traffic?["zone-1|30"])
-        XCTAssertNotNil(traffic?["zone-2|1"])
+        XCTAssertNil(traffic?["zone-1|1"])
+        XCTAssertNil(traffic?["zone-2|7"])
     }
 
     func testRefreshRespectsMinIntervalWhenNotForced() async {
@@ -100,6 +99,7 @@ final class WidgetRefreshCoordinatorTests: XCTestCase {
             originalNameServers: nil,
             modifiedOn: Date(),
             createdOn: Date(),
+            expiresOn: nil,
             account: ZoneAccount(id: accountId, name: "Account-\(accountId)"),
             plan: nil
         )

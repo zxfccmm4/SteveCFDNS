@@ -1,6 +1,6 @@
 import Foundation
 
-enum RuleConditionFieldGroup: CaseIterable {
+nonisolated enum RuleConditionFieldGroup: CaseIterable {
     case recommended
     case request
     case client
@@ -8,7 +8,7 @@ enum RuleConditionFieldGroup: CaseIterable {
     case all
 }
 
-struct RuleConditionRow: Identifiable {
+nonisolated struct RuleConditionRow: Identifiable {
     let id: UUID
     var join: String
     var field: String
@@ -30,7 +30,7 @@ struct RuleConditionRow: Identifiable {
     }
 }
 
-enum RuleConditionField: String, CaseIterable {
+nonisolated enum RuleConditionField: String, CaseIterable {
     case host = "http.host"
     case uri = "http.request.uri"
     case path = "http.request.uri.path"
@@ -69,7 +69,7 @@ enum RuleConditionField: String, CaseIterable {
     }
 }
 
-enum RuleConditionOperator: String, CaseIterable {
+nonisolated enum RuleConditionOperator: String, CaseIterable {
     case eq = "eq"
     case ne = "ne"
     case `in` = "in"
@@ -93,7 +93,7 @@ enum RuleConditionOperator: String, CaseIterable {
 
 }
 
-enum RuleConditionValueOptions {
+nonisolated enum RuleConditionValueOptions {
     static let methodOptions = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
     static let commonCountryCodes = ["US", "CN", "GB", "DE", "JP", "SG"]
 

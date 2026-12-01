@@ -18,7 +18,6 @@ final class TokenPermissionCheckViewModelTests: XCTestCase {
         await viewModel.runCheck()
 
         let output = viewModel.copyTextMachineReadable
-        XCTAssertTrue(output.contains("机器可读 JSON"))
         XCTAssertTrue(output.contains("\"resolution\""))
         XCTAssertFalse(output.contains("dash.cloudflare.com/profile/api-tokens"))
     }
@@ -95,6 +94,7 @@ final class TokenPermissionCheckViewModelTests: XCTestCase {
             originalNameServers: nil,
             modifiedOn: Date(),
             createdOn: Date(),
+            expiresOn: nil,
             account: ZoneAccount(id: accountId, name: "Default"),
             plan: nil
         )

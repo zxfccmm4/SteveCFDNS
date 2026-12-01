@@ -35,21 +35,12 @@ struct ZoneHighlightProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<ZoneHighlightEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> ZoneHighlightEntry {
         let rangeDays = configuration.timeRange.rawValue
-
-        guard WidgetSharedStore.isPro else {
-            return ZoneHighlightEntry(
-                date: Date(), zoneName: "Pro", rangeDays: rangeDays,
-                requests: 0, pageViews: 0, bandwidth: 0, visitors: 0, points: [],
-                zoneStatus: WidgetL10n.statusNeedsPro,
-                lastUpdated: nil, state: .proRequired
-            )
-        }
 
         guard let zone = resolveZone(configuration: configuration) else {
             return ZoneHighlightEntry(
@@ -60,7 +51,7 @@ struct ZoneHighlightProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id, rangeDays: rangeDays)
 
         let statusSnapshot = WidgetSharedStore.loadZoneStatus(zoneId: zone.id)
         let traffic = WidgetSharedStore.loadTrafficSnapshot(zoneId: zone.id, rangeDays: rangeDays)
@@ -92,64 +83,6 @@ struct ZoneHighlightProvider: AppIntentTimelineProvider {
     }
 }
 
-// MARK: - Cloudflare Gradient
-
-private let cfOrange = Color(red: 0.96, green: 0.42, blue: 0.13)
-private let cfYellow = Color(red: 0.98, green: 0.75, blue: 0.18)
-
-// MARK: - Gradient Sparkline (white on gradient)
-
-private struct GradientSparkline: View {
-    let points: [Double]
-    let lineWidth: CGFloat
-
-    var body: some View {
-        GeometryReader { geo in
-            let normalized = normalize(points)
-            ZStack {
-                // Fill
-                Path { path in
-                    guard !normalized.isEmpty else { return }
-                    let step = geo.size.width / CGFloat(max(normalized.count - 1, 1))
-                    path.move(to: CGPoint(x: 0, y: geo.size.height))
-                    for (i, v) in normalized.enumerated() {
-                        path.addLine(to: CGPoint(x: CGFloat(i) * step, y: geo.size.height * (1 - v)))
-                    }
-                    path.addLine(to: CGPoint(x: CGFloat(normalized.count - 1) * step, y: geo.size.height))
-                    path.closeSubpath()
-                }
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.25), Color.white.opacity(0.03)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-
-                // Line
-                Path { path in
-                    guard !normalized.isEmpty else { return }
-                    let step = geo.size.width / CGFloat(max(normalized.count - 1, 1))
-                    path.move(to: CGPoint(x: 0, y: geo.size.height * (1 - normalized[0])))
-                    for (i, v) in normalized.enumerated() where i > 0 {
-                        path.addLine(to: CGPoint(x: CGFloat(i) * step, y: geo.size.height * (1 - v)))
-                    }
-                }
-                .stroke(
-                    Color.white.opacity(0.8),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-                )
-            }
-        }
-    }
-
-    private func normalize(_ pts: [Double]) -> [CGFloat] {
-        guard let lo = pts.min(), let hi = pts.max(), hi > lo else {
-            return pts.map { _ in CGFloat(0.5) }
-        }
-        return pts.map { CGFloat(($0 - lo) / (hi - lo)) }
-    }
-}
 
 // MARK: - View
 
@@ -169,13 +102,7 @@ struct ZoneHighlightWidgetView: View {
             default: smallView
             }
         }
-        .containerBackground(for: .widget) {
-            LinearGradient(
-                colors: isAccented ? [.primary] : [cfOrange, cfYellow],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
+        .adaptiveWidgetContainerBackground()
     }
 
     // MARK: - Small
@@ -183,36 +110,41 @@ struct ZoneHighlightWidgetView: View {
     private var smallView: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
-            HStack(spacing: 4) {
-                statusDot
-                Text(entry.zoneName)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            WidgetStatusHeader(
+                title: entry.zoneName,
+                status: entry.state == .configured ? entry.zoneStatus : "",
+                isAccented: isAccented
+            )
 
             Spacer()
 
             // Hero
             Text(formattedRequests)
-                .font(.system(size: 36, weight: .heavy, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
+                .font(.largeTitle.weight(.bold).monospacedDigit())
+                .fontDesign(.rounded)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
             Text(WidgetL10n.labelRequests)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.white.opacity(0.65))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
 
             Spacer()
 
-            // Footer: two stats spread evenly
-            HStack(spacing: 0) {
-                miniStat(value: widgetFormattedCompact(entry.visitors), label: WidgetL10n.labelUV)
-                Spacer(minLength: 0)
-                miniStat(value: widgetFormattedBandwidth(entry.bandwidth), label: WidgetL10n.labelBW)
-            }
+            WidgetMetricRow(metrics: [
+                WidgetCompactMetric(
+                    value: widgetFormattedCompact(entry.visitors),
+                    label: WidgetL10n.labelUV,
+                    alignment: .leading
+                ),
+                WidgetCompactMetric(
+                    value: widgetFormattedBandwidth(entry.bandwidth),
+                    label: WidgetL10n.labelBW,
+                    alignment: .trailing
+                ),
+            ])
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -225,54 +157,70 @@ struct ZoneHighlightWidgetView: View {
             // Left column
             VStack(alignment: .leading, spacing: 0) {
                 // Header
-                HStack(spacing: 4) {
-                    statusDot
-                    Text(entry.zoneName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .lineLimit(1)
-                }
+                WidgetStatusHeader(
+                    title: entry.zoneName,
+                    status: entry.state == .configured ? entry.zoneStatus : "",
+                    isAccented: isAccented
+                )
 
                 Spacer(minLength: 4)
 
                 // Hero
                 Text(formattedRequests)
-                    .font(.system(size: 32, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .font(.title.weight(.bold).monospacedDigit())
+                    .fontDesign(.rounded)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
                 Text(WidgetL10n.labelRequests)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
 
                 Spacer(minLength: 4)
 
-                // Metrics row
-                HStack(spacing: 10) {
-                    miniStat(value: widgetFormattedCompact(entry.pageViews), label: WidgetL10n.labelPV)
-                    miniStat(value: widgetFormattedCompact(entry.visitors), label: WidgetL10n.labelUV)
-                    miniStat(value: widgetFormattedBandwidth(entry.bandwidth), label: WidgetL10n.labelBW)
-                }
+                WidgetMetricRow(
+                    metrics: [
+                        WidgetCompactMetric(
+                            value: widgetFormattedCompact(entry.pageViews),
+                            label: WidgetL10n.labelPV,
+                            alignment: .leading
+                        ),
+                        WidgetCompactMetric(
+                            value: widgetFormattedCompact(entry.visitors),
+                            label: WidgetL10n.labelUV,
+                            alignment: .leading
+                        ),
+                        WidgetCompactMetric(
+                            value: widgetFormattedBandwidth(entry.bandwidth),
+                            label: WidgetL10n.labelBW,
+                            alignment: .leading
+                        ),
+                    ],
+                    spacing: 10
+                )
 
                 Spacer(minLength: 4)
 
-                // Footer
                 HStack(spacing: 4) {
-                    statusBadge
+                    WidgetStatusBadge(
+                        status: entry.state == .configured ? entry.zoneStatus : "",
+                        isAccented: isAccented
+                    )
                     Spacer(minLength: 0)
-                    if let lastUpdated = entry.lastUpdated {
-                        Text(lastUpdated, style: .time)
-                            .font(.system(size: 9))
-                            .foregroundStyle(.white.opacity(0.45))
-                    }
+                    WidgetTimestamp(
+                        date: entry.lastUpdated,
+                        fallback: WidgetStatusHint.text(for: entry.state),
+                        hidesWhenMissing: true
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             // Right column: sparkline
             if !entry.points.isEmpty {
-                GradientSparkline(points: entry.points, lineWidth: 1.5)
+                WidgetAreaChart(points: entry.points, isAccented: true, lineWidth: 1.5)
                     .frame(width: 120)
                     .padding(.vertical, 8)
             }
@@ -288,24 +236,22 @@ struct ZoneHighlightWidgetView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             HStack(spacing: 4) {
-                Image(systemName: "shield.checkered")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.9))
-                Text(entry.zoneName)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                WidgetHeader(
+                    title: entry.zoneName,
+                    systemImage: "shield.checkered",
+                    iconColor: .primary,
+                    titleColor: .primary,
+                    titleFont: .subheadline.weight(.bold)
+                )
 
                 Spacer(minLength: 4)
 
-                Text("\(entry.rangeDays)D")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.white.opacity(0.15)))
+                WidgetRangeBadge(days: entry.rangeDays)
 
-                statusBadge
+                WidgetStatusBadge(
+                    status: entry.state == .configured ? entry.zoneStatus : "",
+                    isAccented: isAccented
+                )
             }
 
             Spacer(minLength: 8)
@@ -314,20 +260,20 @@ struct ZoneHighlightWidgetView: View {
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text(formattedRequests)
                     .font(.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
 
                 Text(WidgetL10n.labelRequests)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: 8)
 
             // Sparkline
             if !entry.points.isEmpty {
-                GradientSparkline(points: entry.points, lineWidth: 2)
+                WidgetAreaChart(points: entry.points, isAccented: true, lineWidth: 2)
                     .frame(maxWidth: .infinity)
                     .frame(height: 80)
             }
@@ -336,25 +282,29 @@ struct ZoneHighlightWidgetView: View {
 
             // 4 metric cards
             HStack(spacing: 10) {
-                metricCard(
+                WidgetMetricCard(
                     icon: "arrow.up.right",
                     value: widgetFormattedCompact(entry.requests),
-                    label: WidgetL10n.labelRequests2
+                    label: WidgetL10n.labelRequests2,
+                    tint: isAccented ? .primary : .accentColor
                 )
-                metricCard(
+                WidgetMetricCard(
                     icon: "eye",
                     value: widgetFormattedCompact(entry.pageViews),
-                    label: WidgetL10n.labelPageViews
+                    label: WidgetL10n.labelPageViews,
+                    tint: isAccented ? .primary : .accentColor
                 )
-                metricCard(
+                WidgetMetricCard(
                     icon: "person",
                     value: widgetFormattedCompact(entry.visitors),
-                    label: WidgetL10n.labelVisitors
+                    label: WidgetL10n.labelVisitors,
+                    tint: isAccented ? .primary : .accentColor
                 )
-                metricCard(
+                WidgetMetricCard(
                     icon: "arrow.up.arrow.down",
                     value: widgetFormattedBandwidth(entry.bandwidth),
-                    label: WidgetL10n.labelBandwidth2
+                    label: WidgetL10n.labelBandwidth2,
+                    tint: isAccented ? .primary : .accentColor
                 )
             }
 
@@ -362,98 +312,28 @@ struct ZoneHighlightWidgetView: View {
 
             // Footer
             HStack {
-                Text("Cloudflare")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.4))
+                Text(WidgetL10n.brandCloudflare)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.secondary)
                 Spacer()
-                if let lastUpdated = entry.lastUpdated {
-                    Text(lastUpdated, style: .time)
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.45))
-                }
+                WidgetTimestamp(
+                    date: entry.lastUpdated,
+                    fallback: WidgetStatusHint.text(for: entry.state),
+                    hidesWhenMissing: true
+                )
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
-    // MARK: - Shared Components
-
-    private var statusDot: some View {
-        Circle()
-            .fill(entry.state == .configured && entry.zoneStatus.lowercased() == "active"
-                ? Color.white : Color.white.opacity(0.4))
-            .frame(width: 7, height: 7)
-    }
-
-    private var statusBadge: some View {
-        HStack(spacing: 3) {
-            Circle()
-                .fill(entry.state == .configured && entry.zoneStatus.lowercased() == "active"
-                    ? Color.white : Color.white.opacity(0.5))
-                .frame(width: 5, height: 5)
-            Text(entry.zoneStatus.capitalized)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.white.opacity(0.15)))
-    }
-
-    private func miniStat(value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(value)
-                .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(label)
-                .font(.system(size: 8, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
-        }
-    }
-
-    private func metricCard(icon: String, value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.7))
-
-            Text(value)
-                .font(.callout.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-
-            Text(label)
-                .font(.system(size: 9))
-                .foregroundStyle(.white.opacity(0.55))
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(0.12))
-        )
-    }
 
     // MARK: - Computed
 
     private var formattedRequests: String {
-        guard entry.state == .configured || entry.state == .zoneUnavailable else { return "--" }
-        return widgetFormattedCompact(entry.requests)
+        widgetFormattedCompact(entry.requests, isConfigured: entry.state == .configured || entry.state == .zoneUnavailable)
     }
 
-    private var statusHint: String {
-        switch entry.state {
-        case .notConfigured: return WidgetL10n.statusPleaseConfigureZone
-        case .zoneUnavailable: return WidgetL10n.statusNoZoneStatus
-        case .configured: return WidgetL10n.statusSynced
-        case .proRequired: return WidgetL10n.statusProRequiredWidget
-        }
-    }
 }
 
 struct ZoneHighlightWidget: Widget {

@@ -40,6 +40,9 @@ final class AnalyticsRepository {
                   requests
                   pageViews
                   bytes
+                  cachedRequests
+                  cachedBytes
+                  threats
                 }
                 uniq {
                   uniques
@@ -78,21 +81,32 @@ final class AnalyticsRepository {
                 requests: group.sum.requests ?? 0,
                 pageViews: group.sum.pageViews ?? 0,
                 visitors: group.uniq.uniques ?? 0,
-                bandwidth: group.sum.bytes ?? 0
+                bandwidth: group.sum.bytes ?? 0,
+                cachedRequests: group.sum.cachedRequests ?? 0,
+                cachedBytes: group.sum.cachedBytes ?? 0,
+                threats: group.sum.threats ?? 0
             )
         }
         .sorted { $0.timestamp < $1.timestamp }
 
         let requests = points.reduce(0) { $0 + $1.requests }
         let pageViews = points.reduce(0) { $0 + $1.pageViews }
-        let visitors = points.reduce(0) { $0 + $1.visitors }
+        // Daily `uniq.uniques` values are not additive: summing them over a
+        // multi-day range overcounts visitors. Expose the peak day instead.
+        let visitors = points.map(\.visitors).max() ?? 0
         let bandwidth = points.reduce(0) { $0 + $1.bandwidth }
+        let cachedRequests = points.reduce(0) { $0 + $1.cachedRequests }
+        let cachedBytes = points.reduce(0) { $0 + $1.cachedBytes }
+        let threats = points.reduce(0) { $0 + $1.threats }
 
         return ZoneAnalyticsSummary(
             requests: requests,
             pageViews: pageViews,
             visitors: visitors,
             bandwidth: bandwidth,
+            cachedRequests: cachedRequests,
+            cachedBytes: cachedBytes,
+            threats: threats,
             points: points
         )
     }
@@ -129,6 +143,9 @@ private nonisolated struct GraphQLAnalyticsSum: Decodable, Sendable {
     let requests: Double?
     let pageViews: Double?
     let bytes: Double?
+    let cachedRequests: Double?
+    let cachedBytes: Double?
+    let threats: Double?
 }
 
 private nonisolated struct GraphQLAnalyticsUniq: Decodable, Sendable {

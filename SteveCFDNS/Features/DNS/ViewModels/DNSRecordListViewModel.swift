@@ -10,6 +10,7 @@ final class DNSRecordListViewModel {
     var records: [DNSRecord] { repository.records }
     var isLoading: Bool { repository.isLoading }
     var error: Error? { repository.error }
+    var isShowingStaleCache: Bool { repository.isShowingStaleCache }
     var searchText = ""
     var filterType: DNSRecordType?
     var showError = false
@@ -20,6 +21,16 @@ final class DNSRecordListViewModel {
     var isImporting = false
     var showImportSuccess = false
 
+    var canLoadMore: Bool {
+        repository.currentPage < repository.totalPages
+    }
+
+    var isInitialLoading: Bool { isLoading && records.isEmpty }
+    var isBackgroundLoading: Bool { isLoading && !records.isEmpty }
+    var hasActiveFilters: Bool {
+        filterType != nil || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var filteredRecords: [DNSRecord] {
         var result = records
         if let filterType {
@@ -27,8 +38,8 @@ final class DNSRecordListViewModel {
         }
         if !searchText.isEmpty {
             result = result.filter {
-                $0.name.localizedCaseInsensitiveContains(searchText)
-                || $0.content.localizedCaseInsensitiveContains(searchText)
+                $0.name.localizedStandardContains(searchText)
+                || $0.content.localizedStandardContains(searchText)
             }
         }
         return result
@@ -39,47 +50,67 @@ final class DNSRecordListViewModel {
     }
 
     func loadRecords() async {
+        showError = false
+        deleteError = nil
+        showDeleteError = false
         await repository.fetchRecords()
         if repository.error != nil { showError = true }
     }
 
     func refresh() async {
+        showError = false
+        deleteError = nil
+        showDeleteError = false
         await repository.refresh()
-        if repository.error != nil {
-            showError = true
-        } else {
-            HapticFeedback.light()
-        }
+        if repository.error != nil { showError = true }
     }
 
-    func toggleProxy(record: DNSRecord) async {
+    func loadNextPage() async {
+        guard canLoadMore, !isLoading else { return }
+        showError = false
+        await repository.fetchRecords(page: repository.currentPage + 1)
+        if repository.error != nil { showError = true }
+    }
+
+    @discardableResult
+    func toggleProxy(record: DNSRecord) async -> Bool {
+        deleteError = nil
+        showDeleteError = false
         do {
             try await repository.toggleProxy(record: record)
-            HapticFeedback.light()
+            return true
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             deleteError = error.localizedDescription
             showDeleteError = true
         }
+        return false
     }
 
-    func deleteRecord(_ record: DNSRecord) async {
+    @discardableResult
+    func deleteRecord(_ record: DNSRecord) async -> Bool {
+        deleteError = nil
+        showDeleteError = false
         do {
             try await repository.deleteRecord(recordId: record.id)
-            HapticFeedback.success()
+            return true
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             deleteError = error.localizedDescription
             showDeleteError = true
         }
+        return false
     }
 
     func clearLoadError() {
         showError = false
+    }
+
+    func clearFilters() {
+        searchText = ""
+        filterType = nil
     }
 
     func clearActionError() {
@@ -87,23 +118,31 @@ final class DNSRecordListViewModel {
         deleteError = nil
     }
 
-    func exportRecords() async {
+    @discardableResult
+    func exportRecords() async -> Bool {
         isExporting = true
+        deleteError = nil
+        showDeleteError = false
+        defer { isExporting = false }
         do {
             exportURL = try await repository.exportRecords()
-            HapticFeedback.success()
+            return true
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             deleteError = error.localizedDescription
             showDeleteError = true
         }
-        isExporting = false
+        return false
     }
 
-    func importRecords(from url: URL) async {
+    @discardableResult
+    func importRecords(from url: URL) async -> Bool {
         isImporting = true
+        deleteError = nil
+        showDeleteError = false
+        showImportSuccess = false
+        defer { isImporting = false }
         do {
             guard url.startAccessingSecurityScopedResource() else {
                 throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: L10n.dnsImportAccessDenied])
@@ -113,15 +152,14 @@ final class DNSRecordListViewModel {
             let fileName = url.lastPathComponent
             try await repository.importRecords(fileData: data, fileName: fileName)
             showImportSuccess = true
-            HapticFeedback.success()
+            return true
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             deleteError = error.localizedDescription
             showDeleteError = true
         }
-        isImporting = false
+        return false
     }
 
     private func readFileData(from url: URL) async throws -> Data {

@@ -4,7 +4,7 @@
 <dict>
     <key>com.apple.security.application-groups</key>
     <array>
-        <string>group.me.surgeee.SteveCFDNS.shared</string>
+        <string>group.com.surgeee.stevecfdns</string>
     </array>
 </dict>
 </plist>

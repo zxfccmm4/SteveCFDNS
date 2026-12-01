@@ -12,7 +12,7 @@ nonisolated enum RulesetPhase: String, CaseIterable, Codable, Sendable, Identifi
 
     // Traffic Routing
     case origin = "http_request_origin"
-    case redirect = "http_request_redirect"
+    case redirect = "http_request_dynamic_redirect"
 
     // Security (WAF)
     case firewallCustom = "http_request_firewall_custom"
@@ -34,7 +34,7 @@ nonisolated enum RulesetPhase: String, CaseIterable, Codable, Sendable, Identifi
 
 extension RulesetPhase {
 
-    var displayTitle: String {
+    nonisolated var displayTitle: String {
         switch self {
         case .configSettings: L10n.rulesPhaseConfigSettings
         case .requestTransform: L10n.rulesPhaseRequestTransform
@@ -50,7 +50,7 @@ extension RulesetPhase {
         }
     }
 
-    var displaySubtitle: String {
+    nonisolated var displaySubtitle: String {
         switch self {
         case .configSettings: L10n.rulesPhaseConfigSettingsHint
         case .requestTransform: L10n.rulesPhaseRequestTransformHint
@@ -66,7 +66,7 @@ extension RulesetPhase {
         }
     }
 
-    var iconName: String {
+    nonisolated var iconName: String {
         switch self {
         case .configSettings: "gearshape.2"
         case .requestTransform: "wand.and.rays"
@@ -82,7 +82,7 @@ extension RulesetPhase {
         }
     }
 
-    var executionOrder: Int {
+    nonisolated var executionOrder: Int {
         switch self {
         case .redirect: 0
         case .configSettings: 1
@@ -98,7 +98,7 @@ extension RulesetPhase {
         }
     }
 
-    var category: RulesetPhaseCategory {
+    nonisolated var category: RulesetPhaseCategory {
         switch self {
         case .firewallCustom, .rateLimit: .security
         case .origin, .redirect: .traffic
@@ -109,7 +109,7 @@ extension RulesetPhase {
         }
     }
 
-    var availableActions: [String] {
+    nonisolated var availableActions: [String] {
         switch self {
         case .firewallCustom:
             ["block", "challenge", "js_challenge", "managed_challenge", "log", "skip"]
@@ -137,7 +137,7 @@ extension RulesetPhase {
 
 // MARK: - Category
 
-nonisolated enum RulesetPhaseCategory: String, CaseIterable, Sendable {
+nonisolated enum RulesetPhaseCategory: String, CaseIterable, Identifiable, Hashable, Sendable {
     case security
     case traffic
     case transform
@@ -145,7 +145,9 @@ nonisolated enum RulesetPhaseCategory: String, CaseIterable, Sendable {
     case cache
     case advanced
 
-    var displayTitle: String {
+    var id: String { rawValue }
+
+    nonisolated var displayTitle: String {
         switch self {
         case .security: L10n.rulesCategorySecurity
         case .traffic: L10n.rulesCategoryTraffic
@@ -156,7 +158,7 @@ nonisolated enum RulesetPhaseCategory: String, CaseIterable, Sendable {
         }
     }
 
-    var iconName: String {
+    nonisolated var iconName: String {
         switch self {
         case .security: "shield.lefthalf.filled"
         case .traffic: "point.3.connected.trianglepath.dotted"
@@ -167,7 +169,7 @@ nonisolated enum RulesetPhaseCategory: String, CaseIterable, Sendable {
         }
     }
 
-    var phases: [RulesetPhase] {
+    nonisolated var phases: [RulesetPhase] {
         RulesetPhase.allCases
             .filter { $0.category == self }
             .sorted { $0.executionOrder < $1.executionOrder }

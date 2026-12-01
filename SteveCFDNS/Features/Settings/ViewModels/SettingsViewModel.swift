@@ -17,17 +17,26 @@ final class SettingsViewModel {
         self.apiClient = apiClient
     }
 
-    func loadProfile() async {
+    func loadProfile(force: Bool = false) async {
+        if force {
+            userProfile = nil
+            profileUnavailableReason = nil
+            errorMessage = nil
+            showError = false
+        }
         guard userProfile == nil else { return }
         isLoading = true
         do {
             let response: APIResponse<UserProfile> = try await apiClient.request(.getUserProfile)
             userProfile = response.result
+            profileUnavailableReason = nil
+            errorMessage = nil
+            showError = false
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
             if case .forbidden = (error as? APIError) {
-                profileUnavailableReason = "当前 Token 无 User 读取权限，无法加载用户信息"
+                profileUnavailableReason = L10n.settingsProfilePermissionDenied
                 Task { await AppLogger.shared.warning("settings", "load profile skipped", details: "Token lacks User:Read permission") }
             } else {
                 errorMessage = error.localizedDescription

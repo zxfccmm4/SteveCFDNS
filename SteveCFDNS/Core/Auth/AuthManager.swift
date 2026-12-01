@@ -8,6 +8,8 @@ final class AuthManager {
     private(set) var currentAccountId: String?
 
     let keychain: KeychainService
+    @ObservationIgnored private let userDefaults: UserDefaults
+    @ObservationIgnored private let clearsSharedStateOnLogout: Bool
 
     var currentAccount: StoredAccount? {
         accounts.first { $0.id == currentAccountId }
@@ -24,15 +26,21 @@ final class AuthManager {
         return "\(token.prefix(4))...\(token.suffix(4))"
     }
 
-    init(keychain: KeychainService = KeychainService()) {
+    init(
+        keychain: KeychainService = KeychainService(),
+        userDefaults: UserDefaults = .standard,
+        clearsSharedStateOnLogout: Bool? = nil
+    ) {
         self.keychain = keychain
+        self.userDefaults = userDefaults
+        self.clearsSharedStateOnLogout = clearsSharedStateOnLogout ?? (userDefaults === UserDefaults.standard)
         loadAccounts()
         migrateIfNeeded()
         isAuthenticated = currentAccountId != nil && currentAccount != nil
     }
 
     func addAccount(token: String, label: String, allowedZoneIds: [String]? = nil) throws {
-        let account = StoredAccount(label: label.isEmpty ? "默认账户" : label, allowedZoneIds: allowedZoneIds)
+        let account = StoredAccount(label: label.isEmpty ? L10n.authDefaultAccountLabel : label, allowedZoneIds: allowedZoneIds)
         try keychain.saveToken(token, accountId: account.id)
         accounts.append(account)
         currentAccountId = account.id
@@ -48,7 +56,11 @@ final class AuthManager {
 
     func removeAccount(_ accountId: String) {
         keychain.deleteToken(accountId: accountId)
-        WidgetDataSync.clearAccountData(accountId: accountId)
+        if clearsSharedStateOnLogout {
+            WidgetDataSync.clearAccountData(accountId: accountId)
+            CacheManager.shared.clearAccount(scope: accountId)
+            PermissionCheckSnapshotStore.clear(accountId: accountId)
+        }
         accounts.removeAll { $0.id == accountId }
         if currentAccountId == accountId {
             currentAccountId = accounts.first?.id
@@ -60,7 +72,7 @@ final class AuthManager {
     func updateAccountLabel(_ accountId: String, label: String) {
         guard let index = accounts.firstIndex(where: { $0.id == accountId }) else { return }
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        accounts[index].label = trimmed.isEmpty ? "默认账户" : trimmed
+        accounts[index].label = trimmed.isEmpty ? L10n.authDefaultAccountLabel : trimmed
         saveAccounts()
     }
 
@@ -70,24 +82,28 @@ final class AuthManager {
     }
 
     nonisolated func getTokenSync() -> String? {
-        let defaults = UserDefaults.standard
-        guard let id = defaults.string(forKey: "currentAccountId") else {
-            return keychain.getToken()
-        }
-        return keychain.getToken(accountId: id)
+        TokenProvider.currentToken()
     }
 
     func logout() {
         for account in accounts {
             keychain.deleteToken(accountId: account.id)
+            if clearsSharedStateOnLogout {
+                CacheManager.shared.clearAccount(scope: account.id)
+            }
         }
         keychain.deleteToken()
-        WidgetDataSync.clearAllWidgetSnapshots()
+        if clearsSharedStateOnLogout {
+            WidgetDataSync.clearAllWidgetSnapshots()
+            CacheManager.shared.clearAll()
+            PermissionCheckSnapshotStore.clearAll()
+            Task { await AppLogger.shared.clear() }
+        }
         accounts = []
         currentAccountId = nil
         isAuthenticated = false
-        UserDefaults.standard.removeObject(forKey: "storedAccounts")
-        UserDefaults.standard.removeObject(forKey: "currentAccountId")
+        userDefaults.removeObject(forKey: "storedAccounts")
+        userDefaults.removeObject(forKey: "currentAccountId")
     }
 
     func saveToken(_ token: String, label: String? = nil, allowedZoneIds: [String]? = nil) throws {
@@ -102,27 +118,27 @@ final class AuthManager {
     }
 
     private func loadAccounts() {
-        if let data = UserDefaults.standard.data(forKey: "storedAccounts"),
+        if let data = userDefaults.data(forKey: "storedAccounts"),
            let decoded = try? JSONDecoder().decode([StoredAccount].self, from: data) {
             accounts = decoded
         }
-        currentAccountId = UserDefaults.standard.string(forKey: "currentAccountId")
+        currentAccountId = userDefaults.string(forKey: "currentAccountId")
     }
 
     private func saveAccounts() {
         if let data = try? JSONEncoder().encode(accounts) {
-            UserDefaults.standard.set(data, forKey: "storedAccounts")
+            userDefaults.set(data, forKey: "storedAccounts")
         }
         if let id = currentAccountId {
-            UserDefaults.standard.set(id, forKey: "currentAccountId")
+            userDefaults.set(id, forKey: "currentAccountId")
         } else {
-            UserDefaults.standard.removeObject(forKey: "currentAccountId")
+            userDefaults.removeObject(forKey: "currentAccountId")
         }
     }
 
     private func migrateIfNeeded() {
         guard accounts.isEmpty, let legacyToken = keychain.getToken() else { return }
-        let label = keychain.getTokenLabel() ?? "默认账户"
+        let label = keychain.getTokenLabel() ?? L10n.authDefaultAccountLabel
         let account = StoredAccount(label: label)
         do {
             try keychain.saveToken(legacyToken, accountId: account.id)

@@ -15,6 +15,7 @@ final class CachedZone {
     var originalNameServers: [String]
     var modifiedOn: Date
     var createdOn: Date
+    var expiresOn: Date?
     var accountId: String
     var accountName: String
     var planId: String?
@@ -39,6 +40,7 @@ final class CachedZone {
         originalNameServers: [String],
         modifiedOn: Date,
         createdOn: Date,
+        expiresOn: Date?,
         accountId: String,
         accountName: String,
         planId: String?,
@@ -62,6 +64,7 @@ final class CachedZone {
         self.originalNameServers = originalNameServers
         self.modifiedOn = modifiedOn
         self.createdOn = createdOn
+        self.expiresOn = expiresOn
         self.accountId = accountId
         self.accountName = accountName
         self.planId = planId

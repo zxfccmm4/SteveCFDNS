@@ -21,6 +21,8 @@ actor AppLogger {
     private var entries: [AppLogEntry] = []
     private let maxEntries = 600
     private let fileURL: URL
+    private var persistTask: Task<Void, Never>?
+    private var isDirty = false
 
     private init() {
         let supportURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -44,7 +46,8 @@ actor AppLogger {
         if entries.count > maxEntries {
             entries = Array(entries.prefix(maxEntries))
         }
-        persistToDisk()
+        isDirty = true
+        schedulePersist()
     }
 
     func info(_ category: String, _ message: String, details: String? = nil) {
@@ -65,7 +68,8 @@ actor AppLogger {
 
     func clear() {
         entries.removeAll()
-        persistToDisk()
+        isDirty = true
+        persistIfNeeded()
     }
 
     func exportPlainTextFile() -> URL? {
@@ -113,6 +117,21 @@ actor AppLogger {
     nonisolated private static func readEntries(from fileURL: URL) -> [AppLogEntry] {
         guard let data = try? Data(contentsOf: fileURL) else { return [] }
         return (try? JSONDecoder().decode([AppLogEntry].self, from: data)) ?? []
+    }
+
+    private func schedulePersist() {
+        persistTask?.cancel()
+        persistTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await self?.persistIfNeeded()
+        }
+    }
+
+    private func persistIfNeeded() {
+        guard isDirty else { return }
+        isDirty = false
+        persistToDisk()
     }
 
     private func persistToDisk() {

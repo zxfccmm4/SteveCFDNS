@@ -47,15 +47,15 @@ nonisolated struct PageRuleAction: Codable, Sendable {
 
     var displayName: String {
         switch id {
-        case "forwarding_url": "转发 URL"
-        case "cache_level": "缓存级别"
+        case "forwarding_url": L10n.actionForwardURL
+        case "cache_level": L10n.actionCacheLevel
         case "ssl": "SSL"
-        case "always_use_https": "强制 HTTPS"
-        case "browser_cache_ttl": "浏览器缓存 TTL"
-        case "security_level": "安全级别"
-        case "disable_security": "禁用安全"
-        case "always_online": "始终在线"
-        case "minify": "代码压缩"
+        case "always_use_https": L10n.actionAlwaysHTTPS
+        case "browser_cache_ttl": L10n.actionBrowserTTL
+        case "security_level": L10n.actionSecurityLevel
+        case "disable_security": L10n.actionDisableSecurity
+        case "always_online": L10n.actionAlwaysOnline
+        case "minify": L10n.actionMinify
         case "rocket_loader": "Rocket Loader"
         default: id
         }
@@ -104,7 +104,7 @@ nonisolated enum PageRuleActionValue: Codable, Sendable {
         switch self {
         case .string(let s): s
         case .int(let i): "\(i)"
-        case .bool(let b): b ? "开" : "关"
+        case .bool(let b): b ? L10n.commonOn : L10n.commonOff
         case .forwarding(let f): "\(f.statusCode) → \(f.url)"
         case .dictionary(let d): d.values.joined(separator: ", ")
         }

@@ -73,7 +73,7 @@ final class TokenPermissionRepositoryTests: XCTestCase {
                 Self.tokenDetails(permissionNames: ["Origin Rules Read", "API Tokens Write"], zoneId: "zone-1", accountId: "acc-1")
             },
             requestProbe: { endpoint in
-                if endpoint.path.contains("/rulesets/phases/http_request_redirect/entrypoint") {
+                if endpoint.path.contains("/rulesets/phases/http_request_dynamic_redirect/entrypoint") {
                     throw APIError.forbidden()
                 }
             }
@@ -105,7 +105,7 @@ final class TokenPermissionRepositoryTests: XCTestCase {
 
         let dnsRead = try XCTUnwrap(results.first(where: { $0.id == "dns.read" }))
         XCTAssertEqual(dnsRead.status, .skipped)
-        XCTAssertTrue(dnsRead.detail.contains("套餐/产品限制"))
+        XCTAssertTrue(dnsRead.detail.hasPrefix(L10n.permissionProbeForbiddenPlanLimited))
     }
 
     func testRunChecks_WhenProbeForbiddenIndicatesMissingPermission_MapsToDenied() async throws {
@@ -128,7 +128,7 @@ final class TokenPermissionRepositoryTests: XCTestCase {
 
         let dnsRead = try XCTUnwrap(results.first(where: { $0.id == "dns.read" }))
         XCTAssertEqual(dnsRead.status, .denied)
-        XCTAssertTrue(dnsRead.detail.contains("缺少对应权限"))
+        XCTAssertTrue(dnsRead.detail.hasPrefix(L10n.permissionProbeForbiddenMissingPermission))
     }
 
     func testRunChecks_WhenZoneContextUnavailable_StillMatchesSpecificZoneResources() async throws {
@@ -428,6 +428,7 @@ final class TokenPermissionRepositoryTests: XCTestCase {
             originalNameServers: nil,
             modifiedOn: Date(),
             createdOn: Date(),
+            expiresOn: nil,
             account: ZoneAccount(id: accountId, name: "Default"),
             plan: nil
         )

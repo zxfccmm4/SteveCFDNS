@@ -12,6 +12,9 @@ xcuserdata/
 *.swp
 *~
 
+# Local secrets (copy Secrets.example.plist and fill in)
+SteveCFDNS/Resources/Secrets.plist
+
 # Swift Package Manager
 .build/
 Packages/

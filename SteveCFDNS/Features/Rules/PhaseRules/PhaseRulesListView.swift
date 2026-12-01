@@ -3,37 +3,58 @@ import SwiftUI
 struct PhaseRulesListView: View {
 
     let phase: RulesetPhase
+    private let apiClient: CloudflareAPIClient
+    private let zoneId: String
+    private let navigationZoomSourceID: RulesOverviewZoomSource?
+    private let navigationZoomNamespace: Namespace.ID?
 
     @State private var viewModel: PhaseRulesListViewModel
+    @Namespace private var zoomNamespace
     @State private var showAddRule = false
     @State private var editingRule: RulesetRule?
+    @State private var ruleToDelete: RulesetRule?
     @State private var isReordering = false
+    @State private var successFeedback = 0
+    @State private var errorFeedback = 0
 
-    init(apiClient: CloudflareAPIClient, zoneId: String, phase: RulesetPhase) {
+    init(
+        apiClient: CloudflareAPIClient,
+        zoneId: String,
+        phase: RulesetPhase,
+        navigationZoomSourceID: RulesOverviewZoomSource? = nil,
+        navigationZoomNamespace: Namespace.ID? = nil
+    ) {
         self.phase = phase
+        self.apiClient = apiClient
+        self.zoneId = zoneId
+        self.navigationZoomSourceID = navigationZoomSourceID
+        self.navigationZoomNamespace = navigationZoomNamespace
         let repo = PhaseRulesRepository(apiClient: apiClient, zoneId: zoneId, phase: phase)
         _viewModel = State(initialValue: PhaseRulesListViewModel(repository: repo))
     }
 
     var body: some View {
         List {
-            Section {
-                PhaseContextCard(phase: phase)
-            }
-
-            Section(L10n.rulesetsRulesSection) {
-                if !viewModel.filteredRules.isEmpty {
+            if !viewModel.filteredRules.isEmpty {
+                Section {
                     ForEach(viewModel.filteredRules) { rule in
-                        PhaseRuleRowView(rule: rule) {
-                            Task { await viewModel.toggleRule(rule) }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if !isReordering { editingRule = rule }
-                        }
+                        PhaseRuleRowView(
+                            rule: rule,
+                            isReordering: isReordering,
+                            onEdit: {
+                                if !isReordering { editingRule = rule }
+                            },
+                            onToggle: {
+                                Task {
+                                    await viewModel.toggleRule(rule)
+                                    reportOutcome()
+                                }
+                            }
+                        )
+                        .adaptiveMatchedTransitionSource(id: rule.id, in: zoomNamespace)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
-                                Task { await viewModel.deleteRule(rule) }
+                                ruleToDelete = rule
                             } label: {
                                 Label(L10n.delete, systemImage: "trash")
                             }
@@ -42,91 +63,111 @@ struct PhaseRulesListView: View {
                     .onMove { source, destination in
                         viewModel.moveRules(from: source, to: destination)
                     }
-                }
-
-                if viewModel.isLoading {
+                } header: {
                     HStack {
+                        Text("\(viewModel.filteredRules.count) \(L10n.rulesetsRulesSection)")
+                            .monospacedDigit()
+                            .contentTransition(.numericText(value: Double(viewModel.filteredRules.count)))
                         Spacer()
-                        ProgressView()
-                        Spacer()
+                        Text(L10n.rulesetsExecutionOrderNumber(phase.executionOrder + 1))
+                            .monospacedDigit()
                     }
-                    .listRowSeparator(.hidden)
+                    .font(.footnote)
+                    .textCase(nil)
+                } footer: {
+                    Text(phase.displaySubtitle)
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle(phase.displayTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $viewModel.searchText, prompt: L10n.rulesetsSearchPrompt)
-        .refreshable { await viewModel.refresh() }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                if isReordering {
-                    Button(L10n.save) {
-                        isReordering = false
-                        if viewModel.hasUnsavedOrder {
-                            Task { await viewModel.saveOrder() }
-                        }
-                    }
-                    .fontWeight(.semibold)
-                } else {
-                    HStack(spacing: 16) {
-                        if viewModel.rules.count > 1 {
-                            Button {
-                                viewModel.beginReorder()
-                                isReordering = true
-                            } label: {
-                                Image(systemName: "arrow.up.arrow.down")
-                            }
-                        }
-
-                        Button {
-                            showAddRule = true
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .disabled(viewModel.isPhaseUnavailable)
-                    }
-                }
-            }
-
-            if isReordering {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) {
-                        viewModel.cancelReorder()
-                        isReordering = false
-                    }
-                }
-            }
-        }
-        .environment(\.editMode, isReordering ? .constant(.active) : .constant(.inactive))
         .overlay {
-            if !viewModel.isLoading && viewModel.isPhaseUnavailable {
+            if viewModel.isLoading && viewModel.rules.isEmpty {
+                ProgressView()
+            } else if isShowingUnavailablePhase {
                 ContentUnavailableView(
                     L10n.rulesetsPhaseUnavailable,
                     systemImage: "exclamationmark.shield",
                     description: Text(viewModel.phaseUnavailableMessage ?? L10n.rulesetsPhaseUnavailableHint)
                 )
-            } else if !viewModel.isLoading && viewModel.rules.isEmpty {
-                ContentUnavailableView(
-                    L10n.rulesetsRulesEmpty,
-                    systemImage: phase.iconName,
-                    description: Text(L10n.rulesetsRulesEmptyHint)
-                )
-            } else if !viewModel.isLoading && !viewModel.rules.isEmpty && viewModel.filteredRules.isEmpty {
+            } else if isShowingNoRules {
+                ContentUnavailableView {
+                    Label(L10n.rulesetsRulesEmpty, systemImage: phase.iconName)
+                } description: {
+                    Text(phase.displaySubtitle)
+                } actions: {
+                    Button(L10n.rulesetsRuleCreateTitle) {
+                        showAddRule = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            } else if isShowingEmptyResults {
                 ContentUnavailableView.search(text: viewModel.searchText)
             }
         }
+        .adaptiveToolbarMinimization()
+        .platformInsetGroupedListStyle()
+        .navigationTitle(phase.displayTitle)
+        .adaptiveNavigationSubtitle(L10n.rulesetsExecutionOrderNumber(phase.executionOrder + 1))
+        .platformNavigationTitleDisplayModeInline()
+        .searchable(text: $viewModel.searchText, prompt: L10n.rulesetsSearchPrompt)
+        .adaptiveSearchToolbarMinimize()
+        .refreshable { await viewModel.refresh() }
+        .toolbar {
+            if isReordering {
+                ToolbarItemGroup(placement: .platformTopBarLeading) {
+                    Button(L10n.cancel) {
+                        viewModel.cancelReorder()
+                        isReordering = false
+                    }
+                }
+                ToolbarItemGroup(placement: .platformPrimaryAction) {
+                    Button(L10n.save) {
+                        isReordering = false
+                        if viewModel.hasUnsavedOrder {
+                            Task {
+                                await viewModel.saveOrder()
+                                reportOutcome()
+                            }
+                        }
+                    }
+                }
+                .adaptiveHighVisibilityPriority()
+            } else {
+                ToolbarItemGroup(placement: .platformPrimaryAction) {
+                    Button(L10n.add, systemImage: "plus") {
+                        showAddRule = true
+                    }
+                    .accessibilityLabel(L10n.rulesetsRuleCreateTitle)
+                    .disabled(viewModel.isPhaseUnavailable)
+                }
+                .adaptiveHighVisibilityPriority()
+            }
+        }
+        .adaptiveToolbarOverflowMenu {
+            Button {
+                viewModel.beginReorder()
+                isReordering = true
+            } label: {
+                Label(
+                    String(localized: "rulesets.reorder", defaultValue: "排序规则"),
+                    systemImage: "arrow.up.arrow.down"
+                )
+            }
+            .disabled(isReordering || viewModel.rules.count <= 1 || viewModel.isPhaseUnavailable)
+        }
+        .platformListEditMode(isReordering: isReordering)
         .sheet(isPresented: $showAddRule) {
             NavigationStack {
                 RuleEditView(
                     title: L10n.rulesetsRuleCreateTitle,
                     phase: phase.rawValue,
                     initialRule: nil,
+                    apiClient: apiClient,
+                    zoneId: zoneId,
                     onCreate: { body in
                         Task {
                             await viewModel.createRule(body)
                             showAddRule = false
+                            reportOutcome()
                         }
                     },
                     onUpdate: nil,
@@ -140,129 +181,183 @@ struct PhaseRulesListView: View {
                     title: L10n.rulesetsRuleEditTitle,
                     phase: phase.rawValue,
                     initialRule: rule,
+                    apiClient: apiClient,
+                    zoneId: zoneId,
                     onCreate: nil,
                     onUpdate: { body in
-                        Task { await viewModel.updateRule(ruleId: rule.id, body: body) }
+                        Task {
+                            await viewModel.updateRule(ruleId: rule.id, body: body)
+                            editingRule = nil
+                            reportOutcome()
+                        }
                     },
                     onCancel: { editingRule = nil }
                 )
             }
+            .adaptiveZoomNavigationTransition(sourceID: rule.id, in: zoomNamespace)
+        }
+        .confirmationDialog(
+            ruleToDelete?.description ?? L10n.delete,
+            isPresented: Binding(
+                get: { ruleToDelete != nil },
+                set: { if !$0 { ruleToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(L10n.delete, role: .destructive) {
+                if let rule = ruleToDelete {
+                    ruleToDelete = nil
+                    Task {
+                        await viewModel.deleteRule(rule)
+                        reportOutcome()
+                    }
+                }
+            }
+            Button(L10n.cancel, role: .cancel) {
+                ruleToDelete = nil
+            }
+        } message: {
+            Text(L10n.rulesetsRuleDeleteConfirmMessage)
         }
         .task {
             await viewModel.load()
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
-                if viewModel.showError {
-                    ErrorBannerView(
-                        message: viewModel.error?.localizedDescription ?? L10n.loadFailed,
-                        actionTitle: L10n.retry,
-                        action: { Task { await viewModel.load() } },
-                        onDismiss: { viewModel.clearLoadError() }
-                    )
-                }
-
-                if viewModel.showActionError, let message = viewModel.actionErrorMessage {
-                    ErrorBannerView(
-                        message: message,
-                        actionTitle: nil,
-                        action: nil,
-                        onDismiss: { viewModel.clearActionError() }
-                    )
-                }
+        .alert(L10n.error, isPresented: $viewModel.showError) {
+            Button(L10n.retry) {
+                Task { await viewModel.load() }
             }
+            Button(L10n.cancel, role: .cancel) {
+                viewModel.clearLoadError()
+            }
+        } message: {
+            Text(viewModel.error?.localizedDescription ?? L10n.loadFailed)
+        }
+        .alert(L10n.error, isPresented: $viewModel.showActionError) {
+            Button(L10n.ok) {
+                viewModel.clearActionError()
+            }
+        } message: {
+            Text(viewModel.actionErrorMessage ?? L10n.loadFailed)
+        }
+        .sensoryFeedback(.success, trigger: successFeedback)
+        .sensoryFeedback(.error, trigger: errorFeedback)
+        .adaptiveZoomNavigationTransition(
+            sourceID: navigationZoomSourceID,
+            in: navigationZoomNamespace
+        )
+    }
+
+    private var phaseContextSection: some View {
+        Section {
+            Label {
+                Text(phase.displaySubtitle)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: phase.iconName)
+            }
+
+            LabeledContent(
+                L10n.rulesetsExecutionOrderTitle,
+                value: L10n.rulesetsExecutionOrderNumber(phase.executionOrder + 1)
+            )
+        }
+    }
+
+    private var isShowingEmptyResults: Bool {
+        !viewModel.isLoading && !viewModel.isPhaseUnavailable
+            && !viewModel.rules.isEmpty && viewModel.filteredRules.isEmpty
+    }
+
+    private var isShowingNoRules: Bool {
+        !viewModel.isLoading && !viewModel.isPhaseUnavailable && viewModel.rules.isEmpty
+    }
+
+    private var isShowingUnavailablePhase: Bool {
+        !viewModel.isLoading && viewModel.isPhaseUnavailable
+    }
+
+    private func reportOutcome() {
+        if viewModel.showActionError {
+            errorFeedback += 1
+        } else {
+            successFeedback += 1
         }
     }
 }
 
 private struct PhaseRuleRowView: View {
     let rule: RulesetRule
+    let isReordering: Bool
+    let onEdit: () -> Void
     let onToggle: () -> Void
 
+    private var displayTitle: String {
+        if let desc = rule.description?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty {
+            return desc
+        }
+        return RulesetActionPresentation.title(for: rule.action)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(actionColor(for: rule.action).opacity(0.2))
-                        .frame(width: 24, height: 24)
-                        .overlay {
-                            Image(systemName: "bolt.horizontal.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(actionColor(for: rule.action))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                Button(action: onEdit) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(displayTitle)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 6) {
+                            StatusBadge(
+                                text: RulesetActionPresentation.title(for: rule.action),
+                                tint: actionColor(for: rule.action),
+                                showsDot: true
+                            )
+
+                            if let rl = rule.ratelimit {
+                                StatusBadge(
+                                    title: "\(rl.requestsPerPeriod) / \(rl.period)s",
+                                    symbol: "speedometer",
+                                    tint: .orange
+                                )
+                            }
                         }
-
-                    Text(RulesetActionPresentation.title(for: rule.action))
-                        .font(.system(.caption, design: .rounded).weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(actionColor(for: rule.action).opacity(0.15), in: Capsule())
-                }
-
-                Spacer(minLength: 10)
-
-                Button {
-                    onToggle()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: rule.enabled ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(rule.enabled ? L10n.rulesetsEnabled : L10n.rulesetsDisabled)
-                            .font(.system(.caption, design: .rounded).weight(.semibold))
                     }
-                    .foregroundStyle(rule.enabled ? .green : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+
+                if !isReordering {
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { rule.enabled },
+                            set: { _ in onToggle() }
+                        )
+                    )
+                    .labelsHidden()
+                    .accessibilityLabel(rule.enabled ? L10n.rulesetsEnabled : L10n.rulesetsDisabled)
+                }
+            }
+
+            Button(action: onEdit) {
+                Text(rule.expression)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Color.secondary.opacity(0.1), in: Capsule())
-                }
-                .buttonStyle(PhaseRuleToggleButtonStyle())
-                .accessibilityLabel(rule.enabled ? L10n.rulesetsEnabled : L10n.rulesetsDisabled)
-                .accessibilityHint(L10n.rulesetsToggleHint)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label(L10n.rulesetsExpression, systemImage: "curlybraces")
-                    .font(.system(.caption2, design: .rounded).weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                Text(rule.expression)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.secondary.opacity(0.08))
+                        Color.primary.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                     )
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            if let description = rule.description, !description.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "text.bubble")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 1)
-                    Text(description)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                }
-            }
+            .buttonStyle(.plain)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.14), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, 2)
     }
 
     private func actionColor(for action: String) -> Color {
@@ -277,43 +372,6 @@ private struct PhaseRuleRowView: View {
         case "serve_error": .pink
         default: .secondary
         }
-    }
-}
-
-private struct PhaseRuleToggleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.snappy(duration: 0.14), value: configuration.isPressed)
-    }
-}
-
-private struct PhaseContextCard: View {
-    let phase: RulesetPhase
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(phase.displayTitle, systemImage: phase.iconName)
-                .font(.headline)
-
-            HStack(spacing: 8) {
-                RulesetChip(text: phase.category.displayTitle, tint: .blue)
-                RulesetChip(
-                    text: L10n.rulesetsExecutionOrderNumber(phase.executionOrder + 1),
-                    tint: .teal
-                )
-            }
-
-            Text(phase.displaySubtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 }
 #Preview("Phase Rules") {

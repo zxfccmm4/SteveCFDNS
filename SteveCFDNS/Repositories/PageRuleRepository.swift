@@ -19,6 +19,7 @@ final class PageRuleRepository {
     func fetchRules() async {
         isLoading = true
         error = nil
+        isPermissionDenied = false
         do {
             let response: APIResponse<[PageRule]> = try await apiClient.request(.listPageRules(zoneId: zoneId))
             rules = response.result
@@ -39,6 +40,14 @@ final class PageRuleRepository {
     func createRule(_ body: PageRuleCreateBody) async throws {
         let _: APIResponse<PageRule> = try await apiClient.request(.createPageRule(zoneId: zoneId, body: body))
         Task { await AppLogger.shared.info("pagerules", "rule created", details: zoneId) }
+        await fetchRules()
+    }
+
+    func updateRule(ruleId: String, body: PageRuleCreateBody) async throws {
+        let _: APIResponse<PageRule> = try await apiClient.request(
+            .updatePageRule(zoneId: zoneId, ruleId: ruleId, body: body)
+        )
+        Task { await AppLogger.shared.info("pagerules", "rule updated", details: ruleId) }
         await fetchRules()
     }
 

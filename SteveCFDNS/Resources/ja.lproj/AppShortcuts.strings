@@ -1,0 +1,4 @@
+"Create DNS record in ${applicationName}" = "${applicationName} で DNS レコードを作成";
+"List zones in ${applicationName}" = "${applicationName} でゾーン一覧を表示";
+"Purge cache in ${applicationName}" = "${applicationName} でキャッシュをパージ";
+"Toggle development mode in ${applicationName}" = "${applicationName} で開発モードを切り替え";

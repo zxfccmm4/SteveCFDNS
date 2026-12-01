@@ -15,11 +15,13 @@ final class WorkerListViewModel {
     }
 
     func loadScripts() async {
+        showError = false
         await repository.fetchScripts()
         if repository.error != nil { showError = true }
     }
 
     func refresh() async {
+        showError = false
         await repository.fetchScripts()
         if repository.error != nil { showError = true }
     }

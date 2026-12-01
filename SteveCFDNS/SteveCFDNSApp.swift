@@ -8,7 +8,6 @@ struct SteveCFDNSApp: App {
     // MARK: - State
 
     @State private var authManager = AuthManager()
-    @State private var storeManager = StoreManager()
 
     // MARK: - Scene
 
@@ -16,7 +15,6 @@ struct SteveCFDNSApp: App {
         WindowGroup {
             AppRootView()
                 .environment(authManager)
-                .environment(storeManager)
         }
         .modelContainer(SwiftDataStoreBootstrap.makeModelContainer())
     }
@@ -82,8 +80,11 @@ private enum SwiftDataStoreBootstrap {
 private struct AppRootView: View {
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(AuthManager.self) private var authManager
+    @State private var didPerformStartupTasks = false
     private let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         || NSClassFromString("XCTestCase") != nil
+    private static let logger = Logger(subsystem: "SteveCFDNS", category: "Bootstrap")
 
     var body: some View {
         Group {
@@ -91,10 +92,24 @@ private struct AppRootView: View {
                 Color.clear
             } else {
                 ContentView()
-                    .task {
-                        CacheManager.shared.configure(context: modelContext)
-                    }
             }
         }
+        .task {
+            await performStartupTasksIfNeeded()
+        }
+    }
+
+    @MainActor
+    private func performStartupTasksIfNeeded() async {
+        guard !didPerformStartupTasks else { return }
+        didPerformStartupTasks = true
+
+        guard !isRunningTests else { return }
+
+        CacheManager.shared.configure(context: modelContext)
+        await DebugTokenBootstrap.importTokenIfNeeded(
+            authManager: authManager,
+            logger: Self.logger
+        )
     }
 }

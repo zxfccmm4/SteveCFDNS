@@ -206,6 +206,7 @@ nonisolated struct DNSRecordCreate: Encodable, Sendable {
     let proxied: Bool?
     let priority: Int?
     let comment: String?
+    let tags: [String]?
 }
 
 // MARK: - DNS Record Update Request
@@ -218,4 +219,36 @@ nonisolated struct DNSRecordUpdate: Encodable, Sendable {
     let proxied: Bool?
     let priority: Int?
     let comment: String?
+    let tags: [String]?
 }
+
+// MARK: - Batch DNS Records
+
+nonisolated struct DNSRecordBatchDelete: Encodable, Sendable {
+    let id: String
+}
+
+nonisolated struct DNSRecordBatchBody: Encodable, Sendable {
+    let deletes: [DNSRecordBatchDelete]
+    let posts: [DNSRecordCreate]
+}
+
+nonisolated struct DNSRecordBatchResult: Decodable, Sendable {
+    let deletes: [DNSRecord]
+    let patches: [DNSRecord]
+    let puts: [DNSRecord]
+    let posts: [DNSRecord]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        deletes = try container.decodeIfPresent([DNSRecord].self, forKey: .deletes) ?? []
+        patches = try container.decodeIfPresent([DNSRecord].self, forKey: .patches) ?? []
+        puts = try container.decodeIfPresent([DNSRecord].self, forKey: .puts) ?? []
+        posts = try container.decodeIfPresent([DNSRecord].self, forKey: .posts) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deletes, patches, puts, posts
+    }
+}
+

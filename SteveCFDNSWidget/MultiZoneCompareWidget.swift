@@ -41,19 +41,12 @@ struct MultiZoneCompareProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<MultiZoneCompareEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> MultiZoneCompareEntry {
         let rangeDays = configuration.timeRange.rawValue
-
-        guard WidgetSharedStore.isPro else {
-            return MultiZoneCompareEntry(
-                date: Date(), rangeDays: rangeDays,
-                zones: [], lastUpdated: nil, state: .proRequired
-            )
-        }
 
         let catalog = WidgetSharedStore.loadZoneCatalog()
         guard !catalog.isEmpty else {
@@ -67,6 +60,7 @@ struct MultiZoneCompareProvider: AppIntentTimelineProvider {
         var latestUpdate: Date?
 
         for item in catalog {
+            WidgetSharedStore.touchConfiguredZone(zoneId: item.zoneId, rangeDays: rangeDays)
             let status = WidgetSharedStore.loadZoneStatus(zoneId: item.zoneId)
             let traffic = WidgetSharedStore.loadTrafficSnapshot(zoneId: item.zoneId, rangeDays: rangeDays)
 
@@ -104,8 +98,8 @@ struct MultiZoneCompareWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: MultiZoneCompareEntry
 
-    private var isAccented: Bool { renderingMode == .accented }
-    private var accentColor: Color { isAccented ? .primary : .blue }
+    private var isAccented: Bool { renderingMode.isNonFullColor }
+    private var accentColor: Color { isAccented ? .primary : .accentColor }
 
     var body: some View {
         switch family {
@@ -125,11 +119,7 @@ struct MultiZoneCompareWidgetView: View {
             if entry.zones.isEmpty {
                 emptyView
             } else {
-                HStack(spacing: 8) {
-                    ForEach(Array(entry.zones.prefix(3).enumerated()), id: \.element.zoneId) { index, zone in
-                        zoneCard(zone: zone, rank: index + 1)
-                    }
-                }
+                mediumZoneCards
             }
 
             Spacer(minLength: 6)
@@ -152,11 +142,7 @@ struct MultiZoneCompareWidgetView: View {
             if entry.zones.isEmpty {
                 emptyView
             } else {
-                VStack(spacing: 6) {
-                    ForEach(Array(entry.zones.prefix(6).enumerated()), id: \.element.zoneId) { index, zone in
-                        largeZoneRow(zone: zone, rank: index + 1)
-                    }
-                }
+                largeZoneRows
             }
 
             Spacer(minLength: 6)
@@ -172,38 +158,28 @@ struct MultiZoneCompareWidgetView: View {
 
     private var headerView: some View {
         HStack(spacing: 4) {
-            Image(systemName: "square.stack.3d.up")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(accentColor)
-                .widgetAccentable()
-            Text(WidgetL10n.multiZoneTitle)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.primary)
+            WidgetHeader(
+                title: WidgetL10n.multiZoneTitle,
+                systemImage: "square.stack.3d.up",
+                iconColor: accentColor,
+                titleColor: .primary,
+                iconFont: .caption.weight(.semibold)
+            )
             Spacer(minLength: 4)
-            Text("\(entry.rangeDays)D")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            WidgetRangeBadge(days: entry.rangeDays)
         }
     }
 
     private var footerView: some View {
         HStack {
-            Text("\(entry.zones.count) zones")
-                .font(.caption2)
+            Text(WidgetL10n.zoneCount(entry.zones.count))
+                .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
-            if let lastUpdated = entry.lastUpdated {
-                Text(lastUpdated, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(statusHint)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
+            WidgetTimestamp(
+                date: entry.lastUpdated,
+                fallback: WidgetStatusHint.text(for: entry.state)
+            )
         }
     }
 
@@ -212,7 +188,7 @@ struct MultiZoneCompareWidgetView: View {
             Image(systemName: "globe")
                 .font(.title2)
                 .foregroundStyle(.secondary)
-            Text(statusHint)
+            Text(WidgetStatusHint.text(for: entry.state))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -222,12 +198,9 @@ struct MultiZoneCompareWidgetView: View {
     private func zoneCard(zone: ZoneCompareRow, rank: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 3) {
-                Circle()
-                    .fill(zoneStatusColor(zone.status))
-                    .frame(width: 5, height: 5)
-                    .widgetAccentable()
+                WidgetStatusDot(status: zone.status, isAccented: isAccented, diameter: 5)
                 Text(zone.zoneName)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -239,19 +212,16 @@ struct MultiZoneCompareWidgetView: View {
                 .widgetAccentable()
 
             Text(WidgetL10n.labelReq)
-                .font(.system(size: 8))
+                .font(.caption2)
                 .foregroundStyle(.secondary)
 
             Text(widgetFormattedBandwidth(zone.bandwidth))
-                .font(.system(size: 9, weight: .medium).monospacedDigit())
+                .font(.caption2.weight(.medium).monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-        )
+        .widgetCardBackground()
     }
 
     private func largeZoneRow(zone: ZoneCompareRow, rank: Int) -> some View {
@@ -259,14 +229,11 @@ struct MultiZoneCompareWidgetView: View {
             // Rank + status dot + name
             HStack(spacing: 5) {
                 Text("\(rank)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
                     .frame(width: 14, alignment: .trailing)
 
-                Circle()
-                    .fill(zoneStatusColor(zone.status))
-                    .frame(width: 6, height: 6)
-                    .widgetAccentable()
+                WidgetStatusDot(status: zone.status, isAccented: isAccented)
 
                 Text(zone.zoneName)
                     .font(.caption.weight(.semibold))
@@ -278,52 +245,61 @@ struct MultiZoneCompareWidgetView: View {
             Spacer(minLength: 8)
 
             // Metrics: req / uv / bw
-            HStack(spacing: 12) {
-                metricColumn(value: widgetFormattedCompact(zone.requests), label: WidgetL10n.labelReq, color: accentColor)
-                metricColumn(value: widgetFormattedCompact(zone.visitors), label: WidgetL10n.labelUV, color: .primary)
-                metricColumn(value: widgetFormattedBandwidth(zone.bandwidth), label: WidgetL10n.labelBW, color: .primary)
-            }
+            WidgetMetricRow(metrics: [
+                WidgetCompactMetric(
+                    value: widgetFormattedCompact(zone.requests),
+                    label: WidgetL10n.labelReq,
+                    alignment: .trailing,
+                    valueColor: accentColor
+                ),
+                WidgetCompactMetric(
+                    value: widgetFormattedCompact(zone.visitors),
+                    label: WidgetL10n.labelUV,
+                    alignment: .trailing
+                ),
+                WidgetCompactMetric(
+                    value: widgetFormattedBandwidth(zone.bandwidth),
+                    label: WidgetL10n.labelBW,
+                    alignment: .trailing
+                ),
+            ], spacing: 12)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-        )
+        .widgetCardBackground()
     }
 
-    private func metricColumn(value: String, label: String, color: Color) -> some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            Text(value)
-                .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(color)
-                .widgetAccentable()
-            Text(label)
-                .font(.system(size: 8))
-                .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var mediumZoneCards: some View {
+        HStack(spacing: 8) {
+            if #available(iOS 26.0, *) {
+                ForEach(entry.zones.prefix(3).enumerated(), id: \.element.zoneId) { index, zone in
+                    zoneCard(zone: zone, rank: index + 1)
+                }
+            } else {
+                ForEach(Array(entry.zones.prefix(3).enumerated()), id: \.element.zoneId) { index, zone in
+                    zoneCard(zone: zone, rank: index + 1)
+                }
+            }
         }
     }
 
-    private func zoneStatusColor(_ status: String) -> Color {
-        if isAccented { return .primary }
-        switch status.lowercased() {
-        case "active": return .green
-        case "pending", "initializing": return .orange
-        case "moved": return .blue
-        case "deleted", "deactivated": return .red
-        default: return .secondary
+    @ViewBuilder
+    private var largeZoneRows: some View {
+        VStack(spacing: 6) {
+            if #available(iOS 26.0, *) {
+                ForEach(entry.zones.prefix(6).enumerated(), id: \.element.zoneId) { index, zone in
+                    largeZoneRow(zone: zone, rank: index + 1)
+                }
+            } else {
+                ForEach(Array(entry.zones.prefix(6).enumerated()), id: \.element.zoneId) { index, zone in
+                    largeZoneRow(zone: zone, rank: index + 1)
+                }
+            }
         }
     }
 
-    private var statusHint: String {
-        switch entry.state {
-        case .notConfigured: return WidgetL10n.statusPleaseConfigureZone
-        case .noData: return WidgetL10n.statusNoData
-        case .configured: return WidgetL10n.statusSynced
-        case .proRequired: return WidgetL10n.statusProRequired
-        }
-    }
 }
 
 struct MultiZoneCompareWidget: Widget {

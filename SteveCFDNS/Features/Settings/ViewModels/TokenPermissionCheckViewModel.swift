@@ -1,37 +1,5 @@
 import Foundation
 
-enum PermissionCheckSnapshotStore {
-    private static let deniedCapabilityIDsKey = "permissionCheck.deniedCapabilityIDs"
-    private static let checkedAtKey = "permissionCheck.checkedAt"
-
-    static func save(results: [TokenCapabilityResult], checkedAt: Date) {
-        let deniedIDs = results.filter { $0.status == .denied }.map(\.id)
-        UserDefaults.standard.set(deniedIDs, forKey: deniedCapabilityIDsKey)
-        UserDefaults.standard.set(checkedAt.timeIntervalSince1970, forKey: checkedAtKey)
-    }
-
-    static func hasRecentDeniedCapability(id: String, maxAge: TimeInterval = 60 * 60 * 24) -> Bool {
-        let timestamp = UserDefaults.standard.double(forKey: checkedAtKey)
-        guard timestamp > 0 else { return false }
-
-        let age = Date().timeIntervalSince1970 - timestamp
-        guard age <= maxAge else { return false }
-
-        let deniedIDs = UserDefaults.standard.stringArray(forKey: deniedCapabilityIDsKey) ?? []
-        return deniedIDs.contains(id)
-    }
-
-    static func latestDeniedCapabilityIDs() -> [String] {
-        UserDefaults.standard.stringArray(forKey: deniedCapabilityIDsKey) ?? []
-    }
-
-    static func latestCheckedAt() -> Date? {
-        let timestamp = UserDefaults.standard.double(forKey: checkedAtKey)
-        guard timestamp > 0 else { return nil }
-        return Date(timeIntervalSince1970: timestamp)
-    }
-}
-
 @Observable
 final class TokenPermissionCheckViewModel {
 
@@ -320,7 +288,7 @@ final class TokenPermissionCheckViewModel {
         persistedCheckedAt = checkedAt
         let currentDenied = results.filter { $0.status == .denied }.map(\.id)
         snapshotChangeSummary = summarizeSnapshotChanges(previousDenied: previousDenied, currentDenied: currentDenied)
-        PermissionCheckSnapshotStore.save(results: results, checkedAt: checkedAt)
+        PermissionCheckSnapshotStore.save(deniedCapabilityIDs: currentDenied, checkedAt: checkedAt)
         isChecking = false
     }
 }

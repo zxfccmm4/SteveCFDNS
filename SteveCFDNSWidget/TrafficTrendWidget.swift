@@ -35,20 +35,12 @@ struct TrafficTrendProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<TrafficTrendEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> TrafficTrendEntry {
         let rangeDays = configuration.timeRange.rawValue
-
-        guard WidgetSharedStore.isPro else {
-            return TrafficTrendEntry(
-                date: Date(), zoneName: "Pro", rangeDays: rangeDays,
-                requests: 0, points: [], trendPercent: 0,
-                lastUpdated: nil, state: .proRequired
-            )
-        }
 
         guard let zone = resolveZone(configuration: configuration) else {
             return TrafficTrendEntry(
@@ -58,7 +50,7 @@ struct TrafficTrendProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id, rangeDays: rangeDays)
 
         guard let snapshot = WidgetSharedStore.loadTrafficSnapshot(zoneId: zone.id, rangeDays: rangeDays) else {
             return TrafficTrendEntry(
@@ -113,8 +105,8 @@ struct TrafficTrendWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: TrafficTrendEntry
 
-    private var isAccented: Bool { renderingMode == .accented }
-    private var accentColor: Color { isAccented ? .primary : .blue }
+    private var isAccented: Bool { renderingMode.isNonFullColor }
+    private var accentColor: Color { isAccented ? .primary : .accentColor }
 
     var body: some View {
         switch family {
@@ -129,31 +121,24 @@ struct TrafficTrendWidgetView: View {
     private var smallView: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
-            HStack(spacing: 4) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text(entry.zoneName)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            WidgetHeader(title: entry.zoneName, systemImage: "chart.line.uptrend.xyaxis")
 
             Spacer()
 
             // Hero number
             Text(formattedRequests)
-                .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.largeTitle.weight(.bold).monospacedDigit())
+                .fontDesign(.rounded)
                 .foregroundStyle(accentColor)
                 .widgetAccentable()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
             // Trend badge
             HStack(spacing: 4) {
                 Text(WidgetL10n.labelRequests)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 if entry.state == .configured {
@@ -186,29 +171,28 @@ struct TrafficTrendWidgetView: View {
         HStack(spacing: 12) {
             // Left: Number + trend
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(accentColor)
-                        .widgetAccentable()
-                    Text(entry.zoneName)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
+                WidgetHeader(
+                    title: entry.zoneName,
+                    systemImage: "chart.line.uptrend.xyaxis",
+                    iconColor: accentColor,
+                    titleColor: .primary,
+                    iconFont: .caption.weight(.semibold)
+                )
 
                 Spacer()
 
                 Text(formattedRequests)
-                    .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.largeTitle.weight(.bold).monospacedDigit())
+                    .fontDesign(.rounded)
                     .foregroundStyle(accentColor)
                     .widgetAccentable()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
                 HStack(spacing: 6) {
                     Text(WidgetL10n.labelRequests)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
 
                     if entry.state == .configured {
@@ -240,60 +224,42 @@ struct TrafficTrendWidgetView: View {
 
     private var trendBadge: some View {
         let isUp = entry.trendPercent >= 0
-        let color: Color = isAccented ? .primary : (isUp ? .green : .red)
+        let color: Color = isAccented ? .primary : (isUp ? .green : .orange)
         let arrow = isUp ? "arrow.up.right" : "arrow.down.right"
         let text = String(format: "%.1f%%", abs(entry.trendPercent))
 
         return HStack(spacing: 2) {
             Image(systemName: arrow)
-                .font(.system(size: 8, weight: .bold))
+                .font(.caption2.weight(.bold))
             Text(text)
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .font(.caption2.weight(.semibold).monospacedDigit())
         }
         .foregroundStyle(color)
-        .padding(.horizontal, 5)
+        .padding(.horizontal, 6)
         .padding(.vertical, 2)
-        .background(
-            Capsule().fill(color.opacity(0.12))
-        )
+        .background(color.opacity(0.14), in: Capsule())
         .widgetAccentable()
     }
 
     private var footerView: some View {
         HStack(spacing: 4) {
-            Text("\(entry.rangeDays)D")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
+            WidgetRangeBadge(days: entry.rangeDays)
 
             Spacer(minLength: 0)
 
-            if let lastUpdated = entry.lastUpdated {
-                Text(lastUpdated, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(statusHint)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
+            WidgetTimestamp(
+                date: entry.lastUpdated,
+                fallback: WidgetStatusHint.text(for: entry.state)
+            )
         }
     }
 
     // MARK: - Computed
 
     private var formattedRequests: String {
-        guard entry.state == .configured else { return "--" }
-        return widgetFormattedCompact(entry.requests)
+        widgetFormattedCompact(entry.requests, isConfigured: entry.state == .configured)
     }
 
-    private var statusHint: String {
-        switch entry.state {
-        case .notConfigured: return WidgetL10n.statusPleaseConfigureZone
-        case .noData: return WidgetL10n.statusNoData
-        case .configured: return WidgetL10n.statusSynced
-        case .proRequired: return WidgetL10n.statusProRequired
-        }
-    }
 }
 
 struct TrafficTrendWidget: Widget {

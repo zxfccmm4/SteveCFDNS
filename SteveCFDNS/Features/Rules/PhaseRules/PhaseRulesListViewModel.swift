@@ -21,11 +21,11 @@ final class PhaseRulesListViewModel {
     var filteredRules: [RulesetRule] {
         let source = hasUnsavedOrder ? orderedRules : rules
         guard !searchText.isEmpty else { return source }
-        let query = searchText.lowercased()
+        let query = searchText
         return source.filter { rule in
-            rule.action.lowercased().contains(query)
-            || rule.expression.lowercased().contains(query)
-            || (rule.description?.lowercased().contains(query) ?? false)
+            rule.action.localizedStandardContains(query)
+            || rule.expression.localizedStandardContains(query)
+            || (rule.description?.localizedStandardContains(query) ?? false)
         }
     }
 
@@ -35,65 +35,69 @@ final class PhaseRulesListViewModel {
 
     func load() async {
         await repository.fetchRules()
-        if repository.error != nil { showError = true }
+        showError = repository.error != nil
     }
 
     func refresh() async {
-        await repository.fetchRules()
-        if repository.error != nil { showError = true }
+        await repository.fetchRules(ignorePermissionCache: true)
+        showError = repository.error != nil
     }
 
     func createRule(_ body: RulesetRuleCreateBody) async {
+        showActionError = false
+        actionErrorMessage = nil
         do {
             try await repository.createRule(body)
-            HapticFeedback.success()
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             actionErrorMessage = error.localizedDescription
             showActionError = true
         }
     }
 
     func updateRule(ruleId: String, body: RulesetRuleUpdateBody) async {
+        showActionError = false
+        actionErrorMessage = nil
         do {
             try await repository.updateRule(ruleId: ruleId, body: body)
-            HapticFeedback.success()
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             actionErrorMessage = error.localizedDescription
             showActionError = true
         }
     }
 
     func toggleRule(_ rule: RulesetRule) async {
+        showActionError = false
+        actionErrorMessage = nil
         let body = RulesetRuleUpdateBody(
-            action: nil, expression: nil, description: nil,
-            enabled: !rule.enabled, actionParameters: nil
+            action: rule.action,
+            expression: rule.expression,
+            description: rule.description,
+            enabled: !rule.enabled,
+            actionParameters: rule.actionParameters,
+            ratelimit: rule.ratelimit
         )
         do {
             try await repository.updateRule(ruleId: rule.id, body: body)
-            HapticFeedback.success()
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             actionErrorMessage = error.localizedDescription
             showActionError = true
         }
     }
 
     func deleteRule(_ rule: RulesetRule) async {
+        showActionError = false
+        actionErrorMessage = nil
         do {
             try await repository.deleteRule(ruleId: rule.id)
-            HapticFeedback.success()
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             actionErrorMessage = error.localizedDescription
             showActionError = true
         }
@@ -111,23 +115,24 @@ final class PhaseRulesListViewModel {
     }
 
     func saveOrder() async {
+        showActionError = false
+        actionErrorMessage = nil
         let bodies = orderedRules.map { rule in
             RulesetRuleCreateBody(
                 action: rule.action,
                 expression: rule.expression,
                 description: rule.description,
                 enabled: rule.enabled,
-                actionParameters: rule.actionParameters
+                actionParameters: rule.actionParameters,
+                ratelimit: rule.ratelimit
             )
         }
         do {
             try await repository.updateAllRules(PhaseRulesetUpdateBody(rules: bodies))
             hasUnsavedOrder = false
-            HapticFeedback.success()
         } catch is CancellationError {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
-            HapticFeedback.error()
             actionErrorMessage = error.localizedDescription
             showActionError = true
         }

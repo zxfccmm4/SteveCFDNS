@@ -1,0 +1,4 @@
+"Create DNS record in ${applicationName}" = "Create DNS record in ${applicationName}";
+"List zones in ${applicationName}" = "List zones in ${applicationName}";
+"Purge cache in ${applicationName}" = "Purge cache in ${applicationName}";
+"Toggle development mode in ${applicationName}" = "Toggle development mode in ${applicationName}";

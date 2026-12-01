@@ -6,7 +6,6 @@ enum TrafficOverviewEntryState {
     case configured
     case notConfigured
     case noData
-    case proRequired
 }
 
 struct TrafficOverviewEntry: TimelineEntry {
@@ -48,28 +47,12 @@ struct TrafficOverviewProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<TrafficOverviewEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> TrafficOverviewEntry {
         let rangeDays = configuration.timeRange.rawValue
-
-        guard WidgetSharedStore.isPro else {
-            return TrafficOverviewEntry(
-                date: Date(),
-                zoneName: "Pro",
-                rangeDays: rangeDays,
-                requests24h: 0,
-                pageViews24h: 0,
-                visitors24h: 0,
-                bandwidth24h: 0,
-                points: [],
-                lastUpdated: nil,
-                isStale: false,
-                state: .proRequired
-            )
-        }
 
         let selectedZone = resolveZone(configuration: configuration)
         guard let zone = selectedZone else {
@@ -88,7 +71,7 @@ struct TrafficOverviewProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id, rangeDays: rangeDays)
 
         guard let snapshot = WidgetSharedStore.loadTrafficSnapshot(zoneId: zone.id, rangeDays: rangeDays) else {
             return TrafficOverviewEntry(
@@ -151,33 +134,29 @@ struct TrafficOverviewWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: TrafficOverviewEntry
 
-    private var isAccented: Bool { renderingMode == .accented }
-    private var accentBlue: Color { isAccented ? Color.primary : Color.blue }
+    private var isAccented: Bool { renderingMode.isNonFullColor }
+    private var accentColor: Color { isAccented ? .primary : .accentColor }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(accentBlue)
-                    .widgetAccentable()
-
-                Text(entry.zoneName)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+            HStack(alignment: .center, spacing: 6) {
+                WidgetHeader(
+                    title: entry.zoneName,
+                    systemImage: "chart.line.uptrend.xyaxis",
+                    iconColor: accentColor,
+                    titleColor: .primary,
+                    iconFont: .caption.weight(.semibold)
+                )
 
                 Spacer(minLength: 4)
 
-                Text(rangeBadge)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        Capsule()
-                            .fill(Color.secondary.opacity(0.15))
-                    )
+                WidgetTimestamp(
+                    date: entry.lastUpdated,
+                    fallback: WidgetStatusHint.text(for: entry.state),
+                    isStale: entry.isStale
+                )
+
+                WidgetRangeBadge(days: entry.rangeDays)
             }
 
             Spacer(minLength: 4)
@@ -185,13 +164,14 @@ struct TrafficOverviewWidgetView: View {
             HStack(alignment: .lastTextBaseline, spacing: 4) {
                 Text(formattedRequests)
                     .font(.title.weight(.bold).monospacedDigit())
-                    .foregroundStyle(accentBlue)
+                    .fontDesign(.rounded)
+                    .foregroundStyle(accentColor)
                     .widgetAccentable()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
                 Text(WidgetL10n.labelRequests)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -203,43 +183,38 @@ struct TrafficOverviewWidgetView: View {
 
             Spacer(minLength: 6)
 
-            HStack(spacing: 0) {
-                metricCell(
-                    label: WidgetL10n.labelPV,
-                    value: formattedCompact(entry.pageViews24h),
-                    icon: "eye"
-                )
-
-                Spacer(minLength: 0)
-
-                metricCell(
-                    label: WidgetL10n.labelUV,
-                    value: formattedCompact(entry.visitors24h),
-                    icon: "person"
-                )
-
-                Spacer(minLength: 0)
-
-                metricCell(
-                    label: WidgetL10n.labelBW,
-                    value: formattedBandwidth(entry.bandwidth24h),
-                    icon: "arrow.up.arrow.down"
-                )
-
-                Spacer(minLength: 0)
-
-                VStack(alignment: .trailing, spacing: 1) {
-                    if let lastUpdated = entry.lastUpdated {
-                        Text(lastUpdated, style: .time)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(statusHint)
-                            .font(.caption2)
-                            .foregroundStyle(entry.isStale ? Color.orange : Color.secondary)
-                    }
-                }
-            }
+            WidgetMetricRow(
+                metrics: [
+                    WidgetCompactMetric(
+                        value: widgetFormattedCompact(entry.pageViews24h, isConfigured: entry.state == .configured),
+                        label: WidgetL10n.labelPV,
+                        icon: "eye",
+                        alignment: .leading,
+                        valueFont: .caption.weight(.semibold).monospacedDigit(),
+                        labelFont: .caption2.weight(.medium),
+                        valueFirst: false
+                    ),
+                    WidgetCompactMetric(
+                        value: widgetFormattedCompact(entry.visitors24h, isConfigured: entry.state == .configured),
+                        label: WidgetL10n.labelUV,
+                        icon: "person",
+                        alignment: .leading,
+                        valueFont: .caption.weight(.semibold).monospacedDigit(),
+                        labelFont: .caption2.weight(.medium),
+                        valueFirst: false
+                    ),
+                    WidgetCompactMetric(
+                        value: widgetFormattedBandwidth(entry.bandwidth24h, isConfigured: entry.state == .configured),
+                        label: WidgetL10n.labelBW,
+                        icon: "arrow.up.arrow.down",
+                        alignment: .leading,
+                        valueFont: .caption.weight(.semibold).monospacedDigit(),
+                        labelFont: .caption2.weight(.medium),
+                        valueFirst: false
+                    ),
+                ],
+                spacing: 8
+            )
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -247,50 +222,8 @@ struct TrafficOverviewWidgetView: View {
         .adaptiveWidgetContainerBackground()
     }
 
-    private func metricCell(label: String, value: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: 8))
-                    .foregroundStyle(.secondary)
-                Text(label)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-            Text(value)
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
-        }
-    }
-
-    private var rangeBadge: String {
-        "\(entry.rangeDays)D"
-    }
-
     private var formattedRequests: String {
-        guard entry.state == .configured else { return "--" }
-        return formattedCompact(entry.requests24h)
-    }
-
-    private func formattedCompact(_ value: Double) -> String {
-        guard entry.state == .configured else { return "--" }
-        if value >= 1_000_000 { return String(format: "%.1fM", value / 1_000_000) }
-        if value >= 1_000 { return String(format: "%.1fK", value / 1_000) }
-        return String(format: "%.0f", value)
-    }
-
-    private func formattedBandwidth(_ value: Double) -> String {
-        guard entry.state == .configured else { return "--" }
-        return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .binary)
-    }
-
-    private var statusHint: String {
-        switch entry.state {
-        case .notConfigured: return WidgetL10n.statusPleaseConfigureZone
-        case .noData: return WidgetL10n.statusNoData
-        case .configured: return WidgetL10n.statusSynced
-        case .proRequired: return WidgetL10n.statusProRequired
-        }
+        widgetFormattedCompact(entry.requests24h, isConfigured: entry.state == .configured)
     }
 }
 

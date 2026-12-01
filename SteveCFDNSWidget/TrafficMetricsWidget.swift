@@ -6,7 +6,6 @@ enum TrafficMetricsEntryState {
     case configured
     case notConfigured
     case noData
-    case proRequired
 }
 
 struct TrafficZoneRow: Hashable {
@@ -63,31 +62,13 @@ struct TrafficMetricsProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<TrafficMetricsEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: Date()) ?? Date().addingTimeInterval(1800)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> TrafficMetricsEntry {
         let rangeDays = configuration.timeRange.rawValue
         let topMetric = configuration.topZoneMetric
-
-        guard WidgetSharedStore.isPro else {
-            return TrafficMetricsEntry(
-                date: Date(),
-                zoneName: "Pro",
-                rangeDays: rangeDays,
-                requests24h: 0,
-                pageViews24h: 0,
-                visitors24h: 0,
-                bandwidth24h: 0,
-                points: [],
-                lastUpdated: nil,
-                isStale: false,
-                state: .proRequired,
-                topZones: [],
-                topMetric: topMetric
-            )
-        }
 
         let selectedZone = resolveZone(configuration: configuration)
         guard let zone = selectedZone else {
@@ -108,7 +89,7 @@ struct TrafficMetricsProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: zone.id, rangeDays: rangeDays)
 
         guard let snapshot = WidgetSharedStore.loadTrafficSnapshot(zoneId: zone.id, rangeDays: rangeDays) else {
             return TrafficMetricsEntry(
@@ -210,61 +191,51 @@ struct TrafficMetricsWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: TrafficMetricsEntry
 
-    private var isAccented: Bool { renderingMode == .accented }
-    private var accentBlue: Color { isAccented ? Color.primary : Color.blue }
+    private var isAccented: Bool { renderingMode.isNonFullColor }
+    private var accentColor: Color { isAccented ? .primary : .accentColor }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Image(systemName: "chart.bar.xaxis")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accentBlue)
-                    .widgetAccentable()
-
-                Text(entry.zoneName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                WidgetHeader(
+                    title: entry.zoneName,
+                    systemImage: "chart.bar.xaxis",
+                    iconColor: accentColor,
+                    iconFont: .caption.weight(.semibold),
+                    titleFont: .subheadline.weight(.semibold)
+                )
 
                 Spacer(minLength: 4)
 
-                Text(rangeBadge)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        Capsule()
-                            .fill(Color.secondary.opacity(0.15))
-                    )
+                WidgetRangeBadge(days: entry.rangeDays)
             }
 
             Spacer(minLength: 6)
 
             HStack(spacing: 12) {
-                metricCard(
+                WidgetMetricCard(
+                    icon: "arrow.up.right",
+                    value: widgetFormattedCompact(entry.requests24h, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelRequests2,
-                    value: formattedCompact(entry.requests24h),
-                    color: isAccented ? Color.primary : Color.blue,
-                    icon: "arrow.up.right"
+                    tint: isAccented ? .primary : .accentColor
                 )
-                metricCard(
+                WidgetMetricCard(
+                    icon: "eye",
+                    value: widgetFormattedCompact(entry.pageViews24h, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelPageViews,
-                    value: formattedCompact(entry.pageViews24h),
-                    color: isAccented ? Color.primary : Color.green,
-                    icon: "eye"
+                    tint: .primary
                 )
-                metricCard(
+                WidgetMetricCard(
+                    icon: "person",
+                    value: widgetFormattedCompact(entry.visitors24h, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelVisitors,
-                    value: formattedCompact(entry.visitors24h),
-                    color: isAccented ? Color.primary : Color.orange,
-                    icon: "person"
+                    tint: isAccented ? .primary : .secondary
                 )
-                metricCard(
+                WidgetMetricCard(
+                    icon: "arrow.up.arrow.down",
+                    value: widgetFormattedBandwidth(entry.bandwidth24h, isConfigured: entry.state == .configured),
                     label: WidgetL10n.labelBandwidth2,
-                    value: formattedBandwidth(entry.bandwidth24h),
-                    color: isAccented ? Color.primary : Color.purple,
-                    icon: "arrow.up.arrow.down"
+                    tint: isAccented ? .primary : .accentColor
                 )
             }
 
@@ -289,11 +260,11 @@ struct TrafficMetricsWidgetView: View {
 
                 Spacer(minLength: 0)
 
-                if let updated = entry.lastUpdated {
-                    Text(updated, style: .time)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                WidgetTimestamp(
+                    date: entry.lastUpdated,
+                    fallback: WidgetStatusHint.text(for: entry.state),
+                    hidesWhenMissing: true
+                )
             }
 
             Spacer(minLength: 4)
@@ -303,18 +274,14 @@ struct TrafficMetricsWidgetView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                VStack(spacing: 6) {
-                    ForEach(Array(entry.topZones.enumerated()), id: \.element.zoneId) { index, item in
-                        zoneRow(item, rank: index + 1, metric: entry.topMetric)
-                    }
-                }
+                topZoneList
             }
 
             if entry.isStale {
                 Spacer(minLength: 4)
                 Text(WidgetL10n.statusDataStale)
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(14)
@@ -322,28 +289,6 @@ struct TrafficMetricsWidgetView: View {
         .adaptiveWidgetContainerBackground()
     }
 
-    // MARK: - Metric Card
-
-    private func metricCard(label: String, value: String, color: Color, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(color)
-                .widgetAccentable()
-
-            Text(value)
-                .font(.callout.weight(.bold).monospacedDigit())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-
-            Text(label)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 
     // MARK: - Zone Row
 
@@ -353,11 +298,11 @@ struct TrafficMetricsWidgetView: View {
 
         switch metric {
         case .requests:
-            displayValue = formattedCompact(item.requests)
-            barColor = isAccented ? Color.primary : Color.blue
+            displayValue = widgetFormattedCompact(item.requests, isConfigured: entry.state == .configured)
+            barColor = isAccented ? .primary : .accentColor
         case .bandwidth:
-            displayValue = formattedBandwidth(item.bandwidth)
-            barColor = isAccented ? Color.primary : Color.purple
+            displayValue = widgetFormattedBandwidth(item.bandwidth, isConfigured: entry.state == .configured)
+            barColor = isAccented ? .primary : .accentColor
         }
 
         let maxValue: Double = {
@@ -380,12 +325,12 @@ struct TrafficMetricsWidgetView: View {
 
         return HStack(spacing: 8) {
             Text(WidgetL10n.rankPrefix(rank))
-                .font(.caption2.weight(.bold))
+                .font(.caption.weight(.bold))
                 .foregroundStyle(.secondary)
                 .frame(width: 18, alignment: .leading)
 
             Text(item.zoneName)
-                .font(.caption2)
+                .font(.caption)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -398,7 +343,7 @@ struct TrafficMetricsWidgetView: View {
             .frame(width: 40, height: 4)
 
             Text(displayValue)
-                .font(.caption2.weight(.semibold).monospacedDigit())
+                .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 50, alignment: .trailing)
         }
@@ -406,28 +351,18 @@ struct TrafficMetricsWidgetView: View {
 
     // MARK: - Helpers
 
-    private var rangeBadge: String {
-        "\(entry.rangeDays)D"
-    }
-
-    private func formattedCompact(_ value: Double) -> String {
-        guard entry.state == .configured else { return "--" }
-        if value >= 1_000_000 { return String(format: "%.1fM", value / 1_000_000) }
-        if value >= 1_000 { return String(format: "%.1fK", value / 1_000) }
-        return String(format: "%.0f", value)
-    }
-
-    private func formattedBandwidth(_ value: Double) -> String {
-        guard entry.state == .configured else { return "--" }
-        return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .binary)
-    }
-
-    private var statusHint: String {
-        switch entry.state {
-        case .configured: return WidgetL10n.statusSynced
-        case .notConfigured: return WidgetL10n.statusPleaseConfigureZone
-        case .noData: return WidgetL10n.statusNoData
-        case .proRequired: return WidgetL10n.statusProRequired
+    @ViewBuilder
+    private var topZoneList: some View {
+        VStack(spacing: 6) {
+            if #available(iOS 26.0, *) {
+                ForEach(entry.topZones.enumerated(), id: \.element.zoneId) { index, item in
+                    zoneRow(item, rank: index + 1, metric: entry.topMetric)
+                }
+            } else {
+                ForEach(Array(entry.topZones.enumerated()), id: \.element.zoneId) { index, item in
+                    zoneRow(item, rank: index + 1, metric: entry.topMetric)
+                }
+            }
         }
     }
 }

@@ -13,32 +13,49 @@ nonisolated enum APIError: LocalizedError, Sendable {
     case networkError(String)
     case invalidURL
     case noToken
+    case missingConfiguration(String)
 
     var errorDescription: String? {
         switch self {
         case .unauthorized:
-            return "API Token 无效或已过期，请重新登录"
+            return L10n.apiErrorUnauthorized
         case .forbidden(let errors):
-            if let first = errors.first?.message, !first.isEmpty {
-                return "访问被拒绝: \(first)"
+            if let first = errors.first?.detailedMessage, !first.isEmpty {
+                return L10n.apiErrorForbiddenDetail(first)
             }
-            return "权限不足，请检查 API Token 的权限设置"
+            return L10n.apiErrorForbidden
         case .notFound:
-            return "请求的资源不存在"
+            return L10n.apiErrorNotFound
         case .rateLimited(let retryAfter):
-            return "请求过于频繁，请在 \(Int(retryAfter)) 秒后重试"
+            return L10n.apiErrorRateLimited(Int(retryAfter))
         case .serverError(let code, let errors):
-            return errors.first?.message ?? "服务器错误 (\(code))"
+            let allCodes = Set(errors.flatMap(\.allCodes))
+            if code == 400, (allCodes.contains(6003) || allCodes.contains(6111)) {
+                let guidance = String(
+                    localized: "api.error.invalidAuthHeader",
+                    defaultValue: "API Token 格式被 Cloudflare 拒绝（400）：请确认粘贴的是 Cloudflare API Token（不是 37 位 Global API Key 或 Origin CA Key，且不包含多余空格、引号或命令前缀）。"
+                )
+                if let detail = errors.first?.detailedMessage, !detail.isEmpty {
+                    return "\(guidance)\n\(detail)"
+                }
+                return guidance
+            }
+            if let detail = errors.first?.detailedMessage, !detail.isEmpty {
+                return detail
+            }
+            return L10n.apiErrorServer(code)
         case .invalidResponse:
-            return "服务器返回了无效的响应"
+            return L10n.apiErrorInvalidResponse
         case .decodingFailed(let detail):
-            return "数据解析失败: \(detail)"
+            return L10n.apiErrorDecodingFailed(detail)
         case .networkError(let detail):
-            return "网络连接失败: \(detail)"
+            return L10n.apiErrorNetwork(detail)
         case .invalidURL:
-            return "无效的请求 URL"
+            return L10n.apiErrorInvalidURL
         case .noToken:
-            return "未设置 API Token，请先登录"
+            return L10n.apiErrorNoToken
+        case .missingConfiguration(let key):
+            return L10n.apiErrorMissingConfiguration(key)
         }
     }
 }
@@ -48,4 +65,42 @@ nonisolated enum APIError: LocalizedError, Sendable {
 nonisolated struct APIErrorDetail: Decodable, Sendable, Hashable {
     let code: Int
     let message: String
+    let errorChain: [APIErrorDetail]?
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case message
+        case errorChain = "error_chain"
+    }
+
+    init(code: Int, message: String, errorChain: [APIErrorDetail]? = nil) {
+        self.code = code
+        self.message = message
+        self.errorChain = errorChain
+    }
+
+    var detailedMessage: String {
+        let chainMessages = (errorChain ?? [])
+            .map(\.detailedMessage)
+            .filter { !$0.isEmpty }
+        if chainMessages.isEmpty {
+            return message
+        }
+        return "\(message) (\(chainMessages.joined(separator: "; ")))"
+    }
+
+    var allCodes: [Int] {
+        [code] + (errorChain ?? []).flatMap(\.allCodes)
+    }
+}
+
+extension Error {
+    var isCancellation: Bool {
+        if self is CancellationError {
+            return true
+        }
+
+        let nsError = self as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == URLError.cancelled.rawValue
+    }
 }

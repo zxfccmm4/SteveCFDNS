@@ -9,6 +9,7 @@ nonisolated enum LogExportFormat: String, CaseIterable, Sendable {
 @MainActor
 final class LogsViewModel {
     private(set) var entries: [AppLogEntry] = []
+    private(set) var isLoading = false
     var levelFilter: AppLogLevel?
     var exportURL: URL?
 
@@ -18,7 +19,9 @@ final class LogsViewModel {
     }
 
     func load() async {
+        isLoading = true
         entries = await AppLogger.shared.allEntries()
+        isLoading = false
     }
 
     func clear() async {

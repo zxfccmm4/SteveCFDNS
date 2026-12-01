@@ -25,7 +25,7 @@ final class WorkerRepository {
         } catch let urlError as URLError where urlError.code == .cancelled {
         } catch {
             if let apiError = error as? APIError, case .forbidden = apiError {
-                self.error = APIError.networkError("当前 Token 无权限查看 Workers，请在 Cloudflare API Token 中开启 Workers Scripts 读取权限")
+                self.error = APIError.networkError(L10n.workersPermissionDeniedError)
             } else {
                 self.error = error
             }

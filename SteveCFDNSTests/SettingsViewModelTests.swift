@@ -54,7 +54,7 @@ final class SettingsViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func testLoadProfileForbiddenShowsError() async {
+    func testLoadProfileForbiddenShowsUnavailableReason() async {
         let apiClient = makeClient()
         await apiClient.setToken("test-token")
         let viewModel = SettingsViewModel(apiClient: apiClient)
@@ -72,9 +72,10 @@ final class SettingsViewModelTests: XCTestCase {
         await viewModel.loadProfile()
 
         XCTAssertNil(viewModel.userProfile)
-        XCTAssertTrue(viewModel.showError)
+        XCTAssertNotNil(viewModel.profileUnavailableReason)
         XCTAssertFalse(viewModel.isLoading)
-        XCTAssertNotNil(viewModel.errorMessage)
+        XCTAssertFalse(viewModel.showError)
+        XCTAssertNil(viewModel.errorMessage)
     }
 
     private func makeClient() -> CloudflareAPIClient {

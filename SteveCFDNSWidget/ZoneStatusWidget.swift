@@ -6,7 +6,6 @@ enum ZoneStatusEntryState {
     case configured
     case notConfigured
     case zoneUnavailable
-    case proRequired
 }
 
 struct ZoneStatusEntry: TimelineEntry {
@@ -42,23 +41,12 @@ struct ZoneStatusProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: SelectZoneIntent, in context: Context) async -> Timeline<ZoneStatusEntry> {
         let entry = entryFromStore(configuration: configuration)
-        let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
+        let next = Calendar.current.date(byAdding: .hour, value: 6, to: Date()) ?? Date().addingTimeInterval(6 * 3600)
         return Timeline(entries: [entry], policy: .after(next))
     }
 
     private func entryFromStore(configuration: SelectZoneIntent) -> ZoneStatusEntry {
-        guard WidgetSharedStore.isPro else {
-            return ZoneStatusEntry(
-                date: Date(),
-                zoneName: "Pro",
-                status: WidgetL10n.statusNeedsPro,
-                requests: 0,
-                points: [],
-                lastUpdated: nil,
-                isStale: false,
-                state: .proRequired
-            )
-        }
+        let rangeDays = configuration.timeRange.rawValue
 
         guard let selectedZone = resolveZone(configuration: configuration) else {
             return ZoneStatusEntry(
@@ -73,7 +61,7 @@ struct ZoneStatusProvider: AppIntentTimelineProvider {
             )
         }
 
-        WidgetSharedStore.touchConfiguredZone(zoneId: selectedZone.id)
+        WidgetSharedStore.touchConfiguredZone(zoneId: selectedZone.id, rangeDays: rangeDays)
 
         let statusSnapshot = WidgetSharedStore.loadZoneStatus(zoneId: selectedZone.id)
         let trafficSnapshot = WidgetSharedStore.loadTrafficSnapshot(
@@ -136,36 +124,28 @@ struct ZoneStatusWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: ZoneStatusEntry
 
-    private var isAccented: Bool { renderingMode == .accented }
-    private var accentColor: Color { isAccented ? .primary : .blue }
+    private var isAccented: Bool { renderingMode.isNonFullColor }
+    private var accentColor: Color { isAccented ? .primary : .accentColor }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
-            HStack(spacing: 4) {
-                Image(systemName: "globe")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                Text(entry.zoneName)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
+            WidgetHeader(title: entry.zoneName, systemImage: "globe")
 
             Spacer()
 
             // Hero number
             Text(formattedRequests)
-                .font(.system(size: 36, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.largeTitle.weight(.bold).monospacedDigit())
+                .fontDesign(.rounded)
                 .foregroundStyle(accentColor)
                 .widgetAccentable()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
 
             Text(WidgetL10n.labelRequests)
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(.secondary)
 
             Spacer()
@@ -181,29 +161,20 @@ struct ZoneStatusWidgetView: View {
 
             // Footer: status + time
             HStack(spacing: 4) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 6, height: 6)
-                    .widgetAccentable()
+                WidgetStatusDot(status: entry.state == .configured ? entry.status : "", isAccented: isAccented)
 
                 Text(formattedStatus)
-                    .font(.caption2.weight(.medium))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(statusColor)
                     .lineLimit(1)
 
                 Spacer(minLength: 0)
 
-                if let lastUpdated = entry.lastUpdated {
-                    Text(lastUpdated, style: .time)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(statusHint)
-                        .font(.caption2)
-                        .foregroundStyle(entry.isStale ? Color.orange : Color.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
+                WidgetTimestamp(
+                    date: entry.lastUpdated,
+                    fallback: WidgetStatusHint.text(for: entry.state),
+                    isStale: entry.isStale
+                )
             }
         }
         .padding(14)
@@ -214,15 +185,8 @@ struct ZoneStatusWidgetView: View {
     // MARK: - Computed
 
     private var statusColor: Color {
-        if isAccented { return .primary }
-        guard entry.state == .configured else { return .secondary }
-        switch entry.status.lowercased() {
-        case "active": return .green
-        case "pending", "initializing": return .orange
-        case "moved": return .blue
-        case "deleted", "deactivated": return .red
-        default: return .secondary
-        }
+        guard entry.state == .configured else { return isAccented ? .primary : .secondary }
+        return WidgetStatusPalette.color(for: entry.status, isAccented: isAccented)
     }
 
     private var formattedStatus: String {
@@ -233,21 +197,9 @@ struct ZoneStatusWidgetView: View {
     }
 
     private var formattedRequests: String {
-        guard entry.state == .configured else { return "--" }
-        let value = entry.requests
-        if value >= 1_000_000 { return String(format: "%.1fM", value / 1_000_000) }
-        if value >= 1_000 { return String(format: "%.1fK", value / 1_000) }
-        return String(format: "%.0f", value)
+        widgetFormattedCompact(entry.requests, isConfigured: entry.state == .configured)
     }
 
-    private var statusHint: String {
-        switch entry.state {
-        case .notConfigured: return WidgetL10n.statusPleaseConfigureZone
-        case .zoneUnavailable: return WidgetL10n.statusNoZoneStatus
-        case .configured: return WidgetL10n.statusSynced
-        case .proRequired: return WidgetL10n.statusProRequiredWidget
-        }
-    }
 }
 
 struct ZoneStatusWidget: Widget {

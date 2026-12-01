@@ -9,38 +9,45 @@ struct ErrorBannerView: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.white)
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+
             Text(message)
-                .font(.footnote)
-                .foregroundStyle(.white)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
                 .lineLimit(2)
 
-            Spacer()
+            Spacer(minLength: 8)
 
             if let actionTitle, let action {
                 Button(actionTitle) {
                     action()
                 }
-                .font(.footnote.bold())
-                .buttonStyle(.borderedProminent)
-                .tint(.white.opacity(0.2))
+                .font(.subheadline.weight(.semibold))
+                .adaptiveProminentButtonStyle()
             }
 
             Button {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.caption)
-                    .foregroundStyle(.white)
+                    .font(.caption.weight(.semibold))
+                    .frame(
+                        minWidth: DesignTokens.Size.minimumTapTarget,
+                        minHeight: DesignTokens.Size.minimumTapTarget
+                    )
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .adaptiveBorderlessButtonStyle()
+            .accessibilityLabel(L10n.close)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DesignTokens.Spacing.small)
         .padding(.vertical, 10)
-        .background(Color.red.opacity(0.9))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-        .shadow(radius: 8, y: 4)
+        .adaptiveGlassBackground(
+            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.medium, style: .continuous),
+            fallback: Color.orange.opacity(0.12)
+        )
+        .padding(.horizontal, DesignTokens.Spacing.small)
+        .padding(.bottom, DesignTokens.Spacing.xSmall)
     }
 }

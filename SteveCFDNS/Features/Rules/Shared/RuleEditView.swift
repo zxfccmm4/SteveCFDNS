@@ -1,5 +1,8 @@
 import SwiftUI
 import Network
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -7,13 +10,27 @@ import UIKit
 struct RuleEditView: View {
 
     private static let regexCache = NSCache<NSString, NSRegularExpression>()
+    private enum SubdomainUI {
+        static var loadingText: String { L10n.rulesSubdomainLoading }
+        static var emptyText: String { L10n.rulesSubdomainEmpty }
+        static var pickerPlaceholder: String { L10n.rulesSubdomainPlaceholder }
+        static var pickerPrompt: String { L10n.rulesSubdomainPrompt }
+        static var accessibilityLabel: String { L10n.rulesSubdomainAccessibilityLabel }
+        static var missingContextError: String { L10n.rulesSubdomainMissingContext }
+        static let pickerIcon = "point.3.connected.trianglepath.dotted"
+    }
 
     let title: String
     let phase: String?
     let initialRule: RulesetRule?
+    let apiClient: CloudflareAPIClient?
+    let zoneId: String?
     let onCreate: ((RulesetRuleCreateBody) -> Void)?
     let onUpdate: ((RulesetRuleUpdateBody) -> Void)?
     let onCancel: () -> Void
+    let autoDismissOnUpdate: Bool
+
+    @Environment(\.dismiss) private var dismiss
 
     @State private var action = "block"
     @State private var expression = ""
@@ -32,6 +49,10 @@ struct RuleEditView: View {
     @State private var conditionRows: [RuleConditionRow] = [.init()]
     @State private var dragTargetConditionRowID: UUID?
     @State private var regexTestInputs: [UUID: String] = [:]
+    @State private var subdomainCandidates: [String] = []
+    @State private var selectedSubdomain = ""
+    @State private var isLoadingSubdomains = false
+    @State private var subdomainLoadError: String?
     @State private var recentExpressionInsertions: [String] = []
     @FocusState private var focusedConditionValueRowID: UUID?
     @State private var showRegexTips = false
@@ -81,6 +102,22 @@ struct RuleEditView: View {
     @State private var cacheOriginErrorPagePassthru: Bool?
     @State private var cacheReserveEligible: Bool?
 
+    @State private var rateLimitCharacteristics: Set<String> = ["ip.src", "cf.colo.id"]
+    @State private var rateLimitPeriod = 60
+    @State private var rateLimitRequestsPerPeriod = "100"
+    @State private var rateLimitMitigationTimeout = 600
+    @State private var rateLimitRequestsToOrigin = false
+
+    @State private var wafBlockUseCustomResponse = false
+    @State private var wafBlockStatusCode = 403
+    @State private var wafBlockContentType = "text/plain"
+    @State private var wafBlockContent = ""
+
+    @State private var wafSkipCurrentRuleset = true
+    @State private var wafSkipPhases: Set<String> = []
+    @State private var wafSkipProducts: Set<String> = []
+    @State private var wafSkipLogEnabled = true
+
     private let defaultActionOptions = [
         "block",
         "challenge",
@@ -97,7 +134,7 @@ struct RuleEditView: View {
         if isTransformPhase {
             return ["rewrite", "skip", "log"]
         }
-        if phase == "http_request_redirect" {
+        if phase == RulesetPhase.redirect.rawValue || phase == "http_request_redirect" {
             return ["redirect"]
         }
         if phase == "http_config_settings" {
@@ -111,6 +148,12 @@ struct RuleEditView: View {
         }
         if phase == "http_custom_errors" {
             return ["serve_error", "skip", "log"]
+        }
+        if phase == "http_ratelimit" {
+            return ["block", "challenge", "js_challenge", "managed_challenge", "log"]
+        }
+        if phase == "http_request_snippets" {
+            return ["execute"]
         }
         return defaultActionOptions
     }
@@ -136,7 +179,7 @@ struct RuleEditView: View {
     }
 
     private var isRedirectMode: Bool {
-        phase == "http_request_redirect" && action == "redirect"
+        (phase == RulesetPhase.redirect.rawValue || phase == "http_request_redirect") && action == "redirect"
     }
 
     private var isConfigMode: Bool {
@@ -155,8 +198,20 @@ struct RuleEditView: View {
         phase == "http_custom_errors" && action == "serve_error"
     }
 
+    private var isRateLimitPhase: Bool {
+        phase == "http_ratelimit"
+    }
+
+    private var isWAFBlockMode: Bool {
+        (phase == "http_request_firewall_custom" || phase == "http_ratelimit") && action == "block"
+    }
+
+    private var isWAFSkipMode: Bool {
+        action == "skip"
+    }
+
     private var hasSpecializedForm: Bool {
-        isOriginRouteMode || isTransformRewriteMode || isRedirectMode || isConfigMode || isCacheSettingsMode || isCompressMode || isServeErrorMode
+        isOriginRouteMode || isTransformRewriteMode || isRedirectMode || isConfigMode || isCacheSettingsMode || isCompressMode || isServeErrorMode || isRateLimitPhase || isWAFBlockMode || isWAFSkipMode
     }
 
     private var showActionParametersValidationError: Bool {
@@ -372,6 +427,28 @@ struct RuleEditView: View {
         ]
     }
 
+    init(
+        title: String,
+        phase: String?,
+        initialRule: RulesetRule?,
+        apiClient: CloudflareAPIClient? = nil,
+        zoneId: String? = nil,
+        autoDismissOnUpdate: Bool = true,
+        onCreate: ((RulesetRuleCreateBody) -> Void)?,
+        onUpdate: ((RulesetRuleUpdateBody) -> Void)?,
+        onCancel: @escaping () -> Void
+    ) {
+        self.title = title
+        self.phase = phase
+        self.initialRule = initialRule
+        self.apiClient = apiClient
+        self.zoneId = zoneId
+        self.autoDismissOnUpdate = autoDismissOnUpdate
+        self.onCreate = onCreate
+        self.onUpdate = onUpdate
+        self.onCancel = onCancel
+    }
+
     var body: some View {
         Form {
             Section {
@@ -456,26 +533,11 @@ struct RuleEditView: View {
                                         conditionRows.append(.init(join: "and"))
                                     }
                                 } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "plus.circle.fill")
-                                            .font(.system(size: 15, weight: .semibold))
-                                        Text(L10n.rulesetsOriginConditionAdd)
-                                            .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                                    }
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 11)
-                                    .background(
-                                        LinearGradient(
-                                            colors: [Color.accentColor.opacity(0.92), Color.accentColor],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        ),
-                                        in: Capsule(style: .continuous)
-                                    )
+                                    Label(L10n.rulesetsOriginConditionAdd, systemImage: "plus.circle.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.plain)
-                                .shadow(color: Color.accentColor.opacity(0.22), radius: 8, y: 3)
+                                .adaptiveProminentButtonStyle()
 
                                 Menu {
                                     Button(role: .destructive) {
@@ -484,19 +546,10 @@ struct RuleEditView: View {
                                         Label(L10n.rulesetsOriginConditionClearAll, systemImage: "trash")
                                     }
                                 } label: {
-                                    Image(systemName: "ellipsis.circle")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(.primary)
-                                        .frame(width: 44, height: 44)
-                                        .background(
-                                            Capsule(style: .continuous)
-                                                .fill(.ultraThinMaterial)
-                                        )
-                                        .overlay(
-                                            Capsule(style: .continuous)
-                                                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
-                                        )
+                                    Label(L10n.rulesetsOriginConditionClearAll, systemImage: "ellipsis.circle")
+                                        .labelStyle(.iconOnly)
                                 }
+                                .adaptiveBorderlessButtonStyle()
                                 .accessibilityLabel(L10n.rulesetsOriginConditionClearAll)
                                 .disabled(conditionRows.count <= 1)
                             }
@@ -508,16 +561,12 @@ struct RuleEditView: View {
                         }
                         .padding(10)
                         .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
+                            Color.platformSecondarySystemGroupedBackground,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
 
                         Text(activeExpression)
-                            .font(.system(.caption, design: .monospaced))
+                            .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                             .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -626,7 +675,7 @@ struct RuleEditView: View {
 
                 Section(L10n.rulesetsOriginBuilderPreviewTitle) {
                             Text(originPreviewJSON)
-                                .font(.system(.caption, design: .monospaced))
+                                .font(.caption.monospaced())
                                 .textSelection(.enabled)
                                 .foregroundStyle(.secondary)
                 }
@@ -643,10 +692,10 @@ struct RuleEditView: View {
             if !isOriginRouteMode, isTransformRewriteMode {
                 Section {
                     TextField(L10n.rulesetsTransformURIPathValue, text: $rewritePathValue)
-                        .textInputAutocapitalization(.never)
+                        .platformTextInputAutocapitalizationNever()
                         .autocorrectionDisabled(true)
                     TextField(L10n.rulesetsTransformURIQueryValue, text: $rewriteQueryValue)
-                        .textInputAutocapitalization(.never)
+                        .platformTextInputAutocapitalizationNever()
                         .autocorrectionDisabled(true)
                 } header: {
                     Text(L10n.rulesetsTransformURIRewrite)
@@ -663,7 +712,7 @@ struct RuleEditView: View {
                         ForEach($headerRewrites) { $row in
                             VStack(alignment: .leading, spacing: 8) {
                                 TextField(L10n.rulesetsTransformHeaderName, text: $row.name)
-                                    .textInputAutocapitalization(.never)
+                                    .platformTextInputAutocapitalizationNever()
                                     .autocorrectionDisabled(true)
 
                                 Picker(L10n.rulesetsTransformHeaderOperation, selection: $row.operation) {
@@ -674,7 +723,7 @@ struct RuleEditView: View {
 
                                 if row.operation == "set" {
                                     TextField(L10n.rulesetsTransformHeaderValue, text: $row.value)
-                                        .textInputAutocapitalization(.never)
+                                        .platformTextInputAutocapitalizationNever()
                                         .autocorrectionDisabled(true)
                                 }
 
@@ -709,12 +758,21 @@ struct RuleEditView: View {
                 configFormSections
             } else if isCacheSettingsMode {
                 cacheSettingsFormSections
+            } else if isRateLimitPhase || isWAFBlockMode || isWAFSkipMode {
+                if isRateLimitPhase {
+                    rateLimitFormSections
+                }
+                if isWAFBlockMode {
+                    wafBlockFormSection
+                } else if isWAFSkipMode {
+                    wafSkipFormSection
+                }
             } else {
                 Section {
                     TextField(L10n.rulesetsActionParametersJSONPlaceholder, text: $actionParametersJSON, axis: .vertical)
                         .lineLimit(4...10)
-                        .font(.system(.footnote, design: .monospaced))
-                        .textInputAutocapitalization(.never)
+                        .font(.footnote.monospaced())
+                        .platformTextInputAutocapitalizationNever()
                         .autocorrectionDisabled(true)
                 } header: {
                     Text(L10n.rulesetsActionParameters)
@@ -737,18 +795,27 @@ struct RuleEditView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        #if os(macOS)
+        .formStyle(.grouped)
+        #endif
+        .platformInsetGroupedListStyle()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .platformNavigationTitleDisplayModeInline()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.cancel) { onCancel() }
+                #if os(macOS)
+                .keyboardShortcut(.cancelAction)
+                #endif
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.save) {
                     save()
                 }
                 .disabled(hasExpressionValidationErrors || showActionParametersValidationError)
+                #if os(macOS)
+                .keyboardShortcut("s", modifiers: [.command])
+                #endif
             }
         }
         .onAppear {
@@ -785,6 +852,15 @@ struct RuleEditView: View {
                     populateConfigFields(from: initialRule.actionParameters)
                 } else if isCacheSettingsMode {
                     populateCacheSettingsFields(from: initialRule.actionParameters)
+                } else if isRateLimitPhase || isWAFBlockMode || isWAFSkipMode {
+                    if let rl = initialRule.ratelimit {
+                        populateRateLimitFields(from: rl)
+                    }
+                    if isWAFBlockMode {
+                        populateWAFBlockFields(from: initialRule.actionParameters)
+                    } else if isWAFSkipMode {
+                        populateWAFSkipFields(from: initialRule.actionParameters)
+                    }
                 } else if let actionParameters = initialRule.actionParameters {
                     actionParametersJSON = RulesetActionParametersCodec.encodeObject(actionParameters)
                 }
@@ -796,7 +872,7 @@ struct RuleEditView: View {
                 applyTemplateDefaults(.changePort)
             } else if isTransformPhase {
                 action = "rewrite"
-            } else if phase == "http_request_redirect" {
+            } else if phase == RulesetPhase.redirect.rawValue || phase == "http_request_redirect" {
                 action = "redirect"
             } else if phase == "http_config_settings" {
                 action = "set_config"
@@ -806,6 +882,8 @@ struct RuleEditView: View {
                 action = "compress_response"
             } else if phase == "http_custom_errors" {
                 action = "serve_error"
+            } else if phase == "http_request_snippets" {
+                action = "execute"
             }
 
             normalizeConditionRowsForPhase()
@@ -866,8 +944,12 @@ struct RuleEditView: View {
                     showRegexTips.toggle()
                 } label: {
                     Image(systemName: "info.circle")
-                        .font(.caption2)
+                        .font(.footnote)
+                        .frame(minWidth: DesignTokens.Size.minimumTapTarget, minHeight: DesignTokens.Size.minimumTapTarget)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(String(localized: "rulesets.regexTips.accessibility", defaultValue: "正则语法提示"))
                 .popover(isPresented: $showRegexTips) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.rulesetsRegexTipsTitle)
@@ -898,9 +980,9 @@ struct RuleEditView: View {
                     set: { regexTestInputs[rowID] = $0 }
                 )
             )
-            .textInputAutocapitalization(.never)
+            .platformTextInputAutocapitalizationNever()
             .autocorrectionDisabled(true)
-            .font(.system(.footnote, design: .monospaced))
+            .font(.footnote.monospaced())
 
             let sample = regexTestInputs[rowID, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
             if !sample.isEmpty {
@@ -1049,22 +1131,170 @@ struct RuleEditView: View {
                     }
                     .buttonStyle(.bordered)
                 } else {
-                    TextField(originValuePlaceholder(for: selectedField, op: selectedOperator), text: rowBinding.value)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.large)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled(true)
-                        .font(.system(.footnote, design: .monospaced))
-                        .focused($focusedConditionValueRowID, equals: row.id)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(
-                                    focusedConditionValueRowID == row.id ? Color.accentColor.opacity(0.5) : Color.clear,
-                                    lineWidth: focusedConditionValueRowID == row.id ? 1.8 : 0
+                    if selectedField == .host {
+                        TextField(originValuePlaceholder(for: selectedField, op: selectedOperator), text: rowBinding.value)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.large)
+                            .platformTextInputAutocapitalizationNever()
+                            .autocorrectionDisabled(true)
+                            .font(.footnote.monospaced())
+                            .focused($focusedConditionValueRowID, equals: row.id)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(
+                                        focusedConditionValueRowID == row.id ? Color.accentColor.opacity(0.5) : Color.clear,
+                                        lineWidth: focusedConditionValueRowID == row.id ? 1.8 : 0
+                                    )
+                                    .padding(.vertical, -2)
+                                    .animation(.snappy(duration: 0.18), value: focusedConditionValueRowID == row.id)
+                            }
+                            .onAppear {
+                                if subdomainCandidates.isEmpty && !isLoadingSubdomains {
+                                    Task { await loadSubdomainCandidates() }
+                                }
+                            }
+
+                        Group {
+                            if isLoadingSubdomains {
+                                HStack(spacing: 8) {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                    Text(SubdomainUI.loadingText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            } else if let subdomainLoadError {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(.orange)
+                                    Text(subdomainLoadError)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                    Spacer(minLength: 8)
+                                    Button {
+                                        Task { await loadSubdomainCandidates() }
+                                    } label: {
+                                        Image(systemName: "arrow.clockwise")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(String(localized: "rulesets.subdomains.refresh", defaultValue: "刷新子域名"))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            } else if subdomainCandidates.isEmpty {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "tray")
+                                        .foregroundStyle(.secondary)
+                                    Text(SubdomainUI.emptyText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Spacer(minLength: 8)
+                                    Button {
+                                        Task { await loadSubdomainCandidates() }
+                                    } label: {
+                                        Image(systemName: "arrow.clockwise")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(String(localized: "rulesets.subdomains.refresh", defaultValue: "刷新子域名"))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            } else {
+                                HStack(spacing: 10) {
+                                    Picker(selection: Binding(
+                                        get: { selectedSubdomain },
+                                        set: { newValue in
+                                            selectedSubdomain = newValue
+                                            let host = canonicalHost(newValue)
+                                            if !host.isEmpty {
+                                                rowBinding.wrappedValue.op = RuleConditionOperator.eq.rawValue
+                                                rowBinding.wrappedValue.value = host
+                                            }
+                                        }
+                                    )) {
+                                        Text(SubdomainUI.pickerPlaceholder).tag("")
+                                        ForEach(subdomainCandidates, id: \.self) { host in
+                                            Text(host).tag(host)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: SubdomainUI.pickerIcon)
+                                                .font(.subheadline.weight(.semibold))
+                                                .frame(width: 28, height: 28)
+                                                .background(.thinMaterial, in: Circle())
+                                            Text(selectedSubdomain.isEmpty ? SubdomainUI.pickerPrompt : selectedSubdomain)
+                                                .font(.subheadline.weight(.medium))
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                        .accessibilityLabel(SubdomainUI.accessibilityLabel)
+                                    }
+                                    .pickerStyle(.menu)
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .layoutPriority(1)
+
+                                    Button {
+                                        Task { await loadSubdomainCandidates() }
+                                    } label: {
+                                        Image(systemName: "arrow.clockwise")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(String(localized: "rulesets.subdomains.refresh", defaultValue: "刷新子域名"))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Color.secondary.opacity(0.16), lineWidth: 0.8)
                                 )
-                                .padding(.vertical, -2)
-                                .animation(.snappy(duration: 0.18), value: focusedConditionValueRowID == row.id)
+                                .onAppear {
+                                    let currentHost = canonicalHost(rowBinding.wrappedValue.value)
+                                    if !currentHost.isEmpty, subdomainCandidates.contains(currentHost) {
+                                        selectedSubdomain = currentHost
+                                    }
+                                    if subdomainCandidates.isEmpty && !isLoadingSubdomains {
+                                        Task { await loadSubdomainCandidates() }
+                                    }
+                                }
+                            }
                         }
+                        .contentTransition(.opacity)
+                        .animation(.snappy(duration: 0.22), value: isLoadingSubdomains)
+                        .animation(.snappy(duration: 0.22), value: subdomainLoadError)
+                        .animation(.snappy(duration: 0.22), value: subdomainCandidates.count)
+                    } else {
+                        TextField(originValuePlaceholder(for: selectedField, op: selectedOperator), text: rowBinding.value)
+                            .textFieldStyle(.roundedBorder)
+                            .controlSize(.large)
+                            .platformTextInputAutocapitalizationNever()
+                            .autocorrectionDisabled(true)
+                            .font(.footnote.monospaced())
+                            .focused($focusedConditionValueRowID, equals: row.id)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(
+                                        focusedConditionValueRowID == row.id ? Color.accentColor.opacity(0.5) : Color.clear,
+                                        lineWidth: focusedConditionValueRowID == row.id ? 1.8 : 0
+                                    )
+                                    .padding(.vertical, -2)
+                                    .animation(.snappy(duration: 0.18), value: focusedConditionValueRowID == row.id)
+                            }
+                    }
 
                     if let hint = originValueGuidance(for: selectedField, op: selectedOperator) {
                         Text(hint)
@@ -1088,20 +1318,15 @@ struct RuleEditView: View {
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.ultraThinMaterial)
+            Color.platformSecondarySystemGroupedBackground,
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(
-                    dragTargetConditionRowID == row.id ? Color.accentColor.opacity(0.4) : Color.secondary.opacity(0.12),
-                    lineWidth: dragTargetConditionRowID == row.id ? 1.35 : 0.9
+                    dragTargetConditionRowID == row.id ? Color.accentColor.opacity(0.4) : Color.clear,
+                    lineWidth: dragTargetConditionRowID == row.id ? 1.35 : 0
                 )
-        )
-        .shadow(
-            color: dragTargetConditionRowID == row.id ? Color.accentColor.opacity(0.12) : Color.black.opacity(0.035),
-            radius: dragTargetConditionRowID == row.id ? 8 : 3,
-            y: dragTargetConditionRowID == row.id ? 2 : 1
         )
         .animation(.snappy(duration: 0.22), value: dragTargetConditionRowID == row.id)
         .dropDestination(
@@ -1121,6 +1346,49 @@ struct RuleEditView: View {
                 }
             }
         )
+    }
+
+    private func canonicalHost<S: StringProtocol>(_ raw: S) -> String {
+        var host = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while host.hasPrefix(".") { host.removeFirst() }
+        while host.hasSuffix(".") { host.removeLast() }
+        return host
+    }
+
+    private func loadSubdomainCandidates() async {
+        guard let apiClient, let zoneId else {
+            subdomainLoadError = SubdomainUI.missingContextError
+            return
+        }
+
+        isLoadingSubdomains = true
+        subdomainLoadError = nil
+        do {
+            var page = 1
+            var totalPages = 1
+            var names: Set<String> = []
+
+            repeat {
+                let response: APIResponse<[DNSRecord]> = try await apiClient.request(
+                    .listDNSRecords(zoneId: zoneId, page: page, perPage: 100)
+                )
+                for record in response.result {
+                    let host = canonicalHost(record.name)
+                    if !host.isEmpty {
+                        names.insert(host)
+                    }
+                }
+                totalPages = max(totalPages, response.resultInfo?.totalPages ?? 1)
+                page += 1
+            } while page <= totalPages
+
+            subdomainCandidates = names.sorted()
+        } catch {
+            if !error.isCancellation {
+                subdomainLoadError = error.localizedDescription
+            }
+        }
+        isLoadingSubdomains = false
     }
 
     private func regexTestResult(pattern: String, sample: String) -> RegexTestResult {
@@ -1148,10 +1416,9 @@ struct RuleEditView: View {
 
     @ViewBuilder
     private var expressionBottomToolbar: some View {
-        VStack(spacing: 8) {
-            Divider()
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+        AdaptiveGlassEffectContainer(spacing: 8) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
                     Menu {
                         ForEach(fieldTokens) { item in
                             Button(item.title) { insertExpressionToken(item.token) }
@@ -1159,7 +1426,7 @@ struct RuleEditView: View {
                     } label: {
                         Label(L10n.rulesetsExpressionInsertField, systemImage: "text.cursor")
                     }
-                    .buttonStyle(.bordered)
+                    .adaptiveGlassButtonStyle()
 
                     Menu {
                         ForEach(operatorTokens) { item in
@@ -1168,7 +1435,7 @@ struct RuleEditView: View {
                     } label: {
                         Label(L10n.rulesetsExpressionInsertOperator, systemImage: "slider.horizontal.3")
                     }
-                    .buttonStyle(.bordered)
+                    .adaptiveGlassButtonStyle()
 
                     Menu {
                         ForEach(valueTokens) { item in
@@ -1177,7 +1444,7 @@ struct RuleEditView: View {
                     } label: {
                         Label(L10n.rulesetsExpressionInsertValue, systemImage: "character.textbox")
                     }
-                    .buttonStyle(.bordered)
+                    .adaptiveGlassButtonStyle()
 
                     Menu {
                         ForEach(ExpressionQuickSnippet.forPhase(phase), id: \.id) { snippet in
@@ -1186,7 +1453,7 @@ struct RuleEditView: View {
                     } label: {
                         Label(L10n.rulesetsExpressionQuickSnippets, systemImage: "sparkles")
                     }
-                    .buttonStyle(.bordered)
+                    .adaptiveGlassButtonStyle()
 
                     if !recentExpressionInsertions.isEmpty {
                         Menu {
@@ -1198,7 +1465,7 @@ struct RuleEditView: View {
                         } label: {
                             Label(L10n.rulesetsExpressionRecent, systemImage: "clock.arrow.circlepath")
                         }
-                        .buttonStyle(.bordered)
+                        .adaptiveGlassButtonStyle()
                     }
 
                     Button(role: .destructive) {
@@ -1207,14 +1474,13 @@ struct RuleEditView: View {
                     } label: {
                         Label(L10n.rulesetsExpressionClear, systemImage: "trash")
                     }
-                    .buttonStyle(.bordered)
+                    .adaptiveGlassButtonStyle()
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 2)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
+            .scrollIndicators(.hidden)
         }
-        .padding(.bottom, 8)
-        .background(Color(.systemBackground))
     }
 
     @ViewBuilder
@@ -1263,6 +1529,7 @@ struct RuleEditView: View {
         let cleanDescription = normalizedDescription.isEmpty ? nil : normalizedDescription
         let normalizedExpression = activeExpression.trimmingCharacters(in: .whitespacesAndNewlines)
         let actionParameters = buildActionParameters()
+        let ratelimit = isRateLimitPhase ? buildRateLimitObject() : nil
 
         if initialRule == nil {
             let body = RulesetRuleCreateBody(
@@ -1270,7 +1537,8 @@ struct RuleEditView: View {
                 expression: normalizedExpression,
                 description: cleanDescription,
                 enabled: enabled,
-                actionParameters: actionParameters
+                actionParameters: actionParameters,
+                ratelimit: ratelimit
             )
             onCreate?(body)
         } else {
@@ -1279,238 +1547,22 @@ struct RuleEditView: View {
                 expression: normalizedExpression,
                 description: cleanDescription,
                 enabled: enabled,
-                actionParameters: actionParameters
+                actionParameters: actionParameters,
+                ratelimit: ratelimit
             )
             onUpdate?(body)
-            onCancel()
+            if autoDismissOnUpdate {
+                dismiss()
+            }
         }
     }
 
     private func generatedVisualExpression() -> String {
-        let validRows = conditionRows.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        guard !validRows.isEmpty else { return "" }
-
-        var chunks: [String] = []
-        for (index, row) in validRows.enumerated() {
-            let value = row.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            let field = RuleConditionField(rawValue: row.field) ?? .host
-            let op = RuleConditionOperator(rawValue: row.op) ?? .eq
-
-            let clause = "\(field.expressionField) \(op.rawValue) \(expressionLiteral(for: field, op: op, value: value))"
-            if index == 0 {
-                chunks.append(clause)
-            } else {
-                chunks.append("\(row.join.lowercased() == "or" ? "or" : "and") \(clause)")
-            }
-        }
-
-        return chunks.joined(separator: " ")
+        RuleExpressionEngine.buildExpression(from: conditionRows)
     }
 
     private func parseExpressionToConditionRows(_ expression: String) -> [RuleConditionRow]? {
-        let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [.init()] }
-
-        let parts = splitTopLevelExpression(trimmed)
-        guard !parts.isEmpty else { return nil }
-
-        var rows: [RuleConditionRow] = []
-        for (index, part) in parts.enumerated() {
-            guard let clause = parseClause(part.clause) else { return nil }
-            let join = index == 0 ? "and" : part.join
-            rows.append(
-                RuleConditionRow(
-                    join: join,
-                    field: clause.field.rawValue,
-                    op: clause.op.rawValue,
-                    value: clause.value
-                )
-            )
-        }
-
-        return rows.isEmpty ? nil : rows
-    }
-
-    private func splitTopLevelExpression(_ expression: String) -> [(join: String, clause: String)] {
-        var results: [(join: String, clause: String)] = []
-        var current = ""
-        var inQuotes = false
-        var escape = false
-        var level = 0
-        var pendingJoin = "and"
-        let characters = Array(expression)
-        var index = 0
-
-        while index < characters.count {
-            let char = characters[index]
-
-            if escape {
-                current.append(char)
-                escape = false
-                index += 1
-                continue
-            }
-
-            if char == "\\" {
-                current.append(char)
-                escape = true
-                index += 1
-                continue
-            }
-
-            if char == "\"" {
-                inQuotes.toggle()
-                current.append(char)
-                index += 1
-                continue
-            }
-
-            if !inQuotes {
-                if char == "(" {
-                    level += 1
-                } else if char == ")" {
-                    level = max(0, level - 1)
-                }
-
-                if level == 0 {
-                    if hasKeyword(characters, start: index, keyword: " and ") {
-                        let clause = current.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !clause.isEmpty {
-                            results.append((join: pendingJoin, clause: clause))
-                        }
-                        current = ""
-                        pendingJoin = "and"
-                        index += 5
-                        continue
-                    }
-
-                    if hasKeyword(characters, start: index, keyword: " or ") {
-                        let clause = current.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !clause.isEmpty {
-                            results.append((join: pendingJoin, clause: clause))
-                        }
-                        current = ""
-                        pendingJoin = "or"
-                        index += 4
-                        continue
-                    }
-                }
-            }
-
-            current.append(char)
-            index += 1
-        }
-
-        let tail = current.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !tail.isEmpty {
-            results.append((join: pendingJoin, clause: tail))
-        }
-
-        return results
-    }
-
-    private func hasKeyword(_ chars: [Character], start: Int, keyword: String) -> Bool {
-        let keywordChars = Array(keyword)
-        guard start + keywordChars.count <= chars.count else { return false }
-        for offset in 0..<keywordChars.count {
-            if chars[start + offset] != keywordChars[offset] {
-                return false
-            }
-        }
-        return true
-    }
-
-    private func parseClause(_ rawClause: String) -> (field: RuleConditionField, op: RuleConditionOperator, value: String)? {
-        var clause = rawClause.trimmingCharacters(in: .whitespacesAndNewlines)
-        if clause.hasPrefix("(") && clause.hasSuffix(")") {
-            clause.removeFirst()
-            clause.removeLast()
-            clause = clause.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-
-        let components = clause.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
-        guard components.count == 3 else { return nil }
-
-        let fieldRaw = String(components[0])
-        let opRaw = String(components[1])
-        var valueRaw = String(components[2]).trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let field = RuleConditionField(rawValue: fieldRaw),
-              let op = RuleConditionOperator(rawValue: opRaw),
-              RuleConditionOperator.options(for: fieldRaw).contains(op)
-        else {
-            return nil
-        }
-
-        if op == .in {
-            guard valueRaw.hasPrefix("{"), valueRaw.hasSuffix("}") else { return nil }
-            valueRaw.removeFirst()
-            valueRaw.removeLast()
-            valueRaw = valueRaw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if field == .sourceIP {
-                return (field, op, valueRaw)
-            }
-            let values = valueRaw
-                .split(separator: "\"")
-                .map(String.init)
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            return (field, op, values.joined(separator: " "))
-        }
-
-        if field == .sourceIP {
-            return (field, op, valueRaw)
-        }
-
-        if valueRaw.hasPrefix("\"") && valueRaw.hasSuffix("\"") && valueRaw.count >= 2 {
-            valueRaw.removeFirst()
-            valueRaw.removeLast()
-            valueRaw = valueRaw
-                .replacingOccurrences(of: "\\\"", with: "\"")
-                .replacingOccurrences(of: "\\\\", with: "\\")
-        }
-
-        return (field, op, valueRaw)
-    }
-
-    private func expressionLiteral(for field: RuleConditionField, op: RuleConditionOperator, value: String) -> String {
-        if op == .in {
-            if value.hasPrefix("{") && value.hasSuffix("}") {
-                return value
-            }
-
-            if field == .sourceIP {
-                let tokens = sourceIPListTokens(from: value)
-                guard !tokens.isEmpty else { return "{}" }
-                return "{\(tokens.joined(separator: " "))}"
-            }
-
-            return "{\"\(escapedExpressionText(value))\"}"
-        }
-
-        if field == .sourceIP && (op == .eq || op == .ne) {
-            return value
-        }
-
-        return "\"\(escapedExpressionText(value))\""
-    }
-
-    private func escapedExpressionText(_ raw: String) -> String {
-        raw
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-    }
-
-    private func sourceIPListTokens(from raw: String) -> [String] {
-        let normalized = raw
-            .replacingOccurrences(of: "{", with: "")
-            .replacingOccurrences(of: "}", with: "")
-            .replacingOccurrences(of: ",", with: " ")
-
-        return normalized
-            .split(whereSeparator: { $0.isWhitespace })
-            .map(String.init)
-            .filter { !$0.isEmpty }
+        RuleExpressionEngine.parseExpression(expression)
     }
 
     private func originValuePlaceholder(for field: RuleConditionField, op: RuleConditionOperator) -> String {
@@ -1574,7 +1626,7 @@ struct RuleEditView: View {
             }
         case .sourceIP:
             if op == .in {
-                let tokens = sourceIPListTokens(from: value)
+                let tokens = RuleExpressionEngine.sourceIPListTokens(from: value)
                 if tokens.isEmpty || tokens.contains(where: { !isValidIPOrCIDR($0) }) {
                     return L10n.rulesetsOriginConditionValidationSourceIPList
                 }
@@ -1867,6 +1919,12 @@ struct RuleEditView: View {
         if isCacheSettingsMode {
             return buildCacheSettingsActionParameters()
         }
+        if isWAFBlockMode {
+            return buildWAFBlockActionParameters()
+        }
+        if isWAFSkipMode {
+            return buildWAFSkipActionParameters()
+        }
         return parsedActionParameters
     }
 
@@ -2074,14 +2132,14 @@ struct RuleEditView: View {
             if redirectUseExpression {
                 TextField(L10n.rulesetsRedirectExpressionPlaceholder, text: $redirectTargetURL, axis: .vertical)
                     .lineLimit(2...4)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textInputAutocapitalization(.never)
+                    .font(.footnote.monospaced())
+                    .platformTextInputAutocapitalizationNever()
                     .autocorrectionDisabled(true)
             } else {
                 TextField(L10n.rulesetsRedirectURLPlaceholder, text: $redirectTargetURL)
-                    .textInputAutocapitalization(.never)
+                    .platformTextInputAutocapitalizationNever()
                     .autocorrectionDisabled(true)
-                    .keyboardType(.URL)
+                    .platformKeyboardTypeURL()
             }
         } header: {
             Text(L10n.rulesetsRedirectTargetURL)
@@ -2091,10 +2149,10 @@ struct RuleEditView: View {
 
         Section {
             Picker(L10n.rulesetsRedirectStatusCode, selection: $redirectStatusCode) {
-                Text("301 – " + L10n.rulesetsRedirectPermanent).tag(301)
-                Text("302 – " + L10n.rulesetsRedirectTemporary).tag(302)
-                Text("307 – " + L10n.rulesetsRedirectTemporaryStrict).tag(307)
-                Text("308 – " + L10n.rulesetsRedirectPermanentStrict).tag(308)
+                Text("301 – \(L10n.rulesetsRedirectPermanent)").tag(301)
+                Text("302 – \(L10n.rulesetsRedirectTemporary)").tag(302)
+                Text("307 – \(L10n.rulesetsRedirectTemporaryStrict)").tag(307)
+                Text("308 – \(L10n.rulesetsRedirectPermanentStrict)").tag(308)
             }
 
             Toggle(L10n.rulesetsRedirectPreserveQuery, isOn: $redirectPreserveQueryString)
@@ -2153,8 +2211,8 @@ struct RuleEditView: View {
         Section {
             TextField(L10n.serveErrorContentPlaceholder, text: $serveErrorContent, axis: .vertical)
                 .lineLimit(4...12)
-                .font(.system(.footnote, design: .monospaced))
-                .textInputAutocapitalization(.never)
+                .font(.footnote.monospaced())
+                .platformTextInputAutocapitalizationNever()
                 .autocorrectionDisabled(true)
         } header: {
             Text(L10n.serveErrorContent)
@@ -2389,7 +2447,7 @@ struct RuleEditView: View {
             }
             if edgeTTLMode == "override_origin" || edgeTTLMode == "bypass_by_default" {
                 TextField(L10n.cacheTTLSeconds, text: $edgeTTLDefault)
-                    .keyboardType(.numberPad)
+                    .platformKeyboardTypeNumberPad()
             }
         } header: {
             Text(L10n.cacheEdgeTTL)
@@ -2403,7 +2461,7 @@ struct RuleEditView: View {
             }
             if browserTTLMode == "override_origin" {
                 TextField(L10n.cacheTTLSeconds, text: $browserTTLDefault)
-                    .keyboardType(.numberPad)
+                    .platformKeyboardTypeNumberPad()
             }
         } header: {
             Text(L10n.cacheBrowserTTL)
@@ -2472,6 +2530,241 @@ struct RuleEditView: View {
         }
     }
 
+    // MARK: - Rate Limit & WAF Specialized Forms
+
+    @ViewBuilder
+    private var rateLimitFormSections: some View {
+        Section {
+            ForEach([
+                ("ip.src", String(localized: "ratelimit.char.ip", defaultValue: "客户端 IP (ip.src)")),
+                ("cf.colo.id", String(localized: "ratelimit.char.colo", defaultValue: "数据中心节点 (cf.colo.id)")),
+                ("http.host", String(localized: "ratelimit.char.host", defaultValue: "请求主机 (http.host)")),
+            ], id: \.0) { key, title in
+                Toggle(title, isOn: Binding(
+                    get: { rateLimitCharacteristics.contains(key) },
+                    set: { isOn in
+                        if isOn {
+                            rateLimitCharacteristics.insert(key)
+                        } else if rateLimitCharacteristics.count > 1 {
+                            rateLimitCharacteristics.remove(key)
+                        }
+                    }
+                ))
+            }
+        } header: {
+            Text(String(localized: "ratelimit.characteristics.title", defaultValue: "速率统计维度"))
+        } footer: {
+            Text(String(localized: "ratelimit.characteristics.hint", defaultValue: "Cloudflare 按所选维度聚合计算请求频率（至少保留一项）。"))
+        }
+
+        Section {
+            LabeledContent(String(localized: "ratelimit.requestsPerPeriod", defaultValue: "周期内最大请求数")) {
+                TextField("100", text: $rateLimitRequestsPerPeriod)
+                    .multilineTextAlignment(.trailing)
+                    .platformKeyboardTypeNumberPad()
+                    .frame(maxWidth: 120)
+            }
+
+            Picker(String(localized: "ratelimit.period", defaultValue: "统计周期"), selection: $rateLimitPeriod) {
+                Text("10s").tag(10)
+                Text("1m (60s)").tag(60)
+                Text("2m (120s)").tag(120)
+                Text("5m (300s)").tag(300)
+                Text("10m (600s)").tag(600)
+                Text("1h (3600s)").tag(3600)
+            }
+
+            Picker(String(localized: "ratelimit.mitigationTimeout", defaultValue: "触发后处置时长"), selection: $rateLimitMitigationTimeout) {
+                Text("10s").tag(10)
+                Text("1m (60s)").tag(60)
+                Text("5m (300s)").tag(300)
+                Text("10m (600s)").tag(600)
+                Text("1h (3600s)").tag(3600)
+                Text("1d (86400s)").tag(86400)
+            }
+
+            Toggle(String(localized: "ratelimit.requestsToOrigin", defaultValue: "仅统计回源请求（忽略缓存命中）"), isOn: $rateLimitRequestsToOrigin)
+        } header: {
+            Text(String(localized: "ratelimit.threshold.title", defaultValue: "速率阈值与处置"))
+        }
+    }
+
+    @ViewBuilder
+    private var wafBlockFormSection: some View {
+        Section {
+            Toggle(String(localized: "waf.block.customResponse", defaultValue: "自定义拦截响应"), isOn: $wafBlockUseCustomResponse)
+
+            if wafBlockUseCustomResponse {
+                Picker(L10n.serveErrorStatusCode, selection: $wafBlockStatusCode) {
+                    ForEach([400, 401, 403, 404, 429, 500, 502, 503], id: \.self) { code in
+                        Text("\(code)").tag(code)
+                    }
+                }
+
+                Picker(L10n.serveErrorContentType, selection: $wafBlockContentType) {
+                    Text(L10n.contentTypeTextPlain).tag("text/plain")
+                    Text(L10n.contentTypeApplicationJSON).tag("application/json")
+                    Text(L10n.contentTypeTextHTML).tag("text/html")
+                    Text(L10n.contentTypeTextXML).tag("text/xml")
+                }
+
+                TextField(L10n.serveErrorContentPlaceholder, text: $wafBlockContent, axis: .vertical)
+                    .lineLimit(3...8)
+                    .font(.footnote.monospaced())
+                    .platformTextInputAutocapitalizationNever()
+                    .autocorrectionDisabled(true)
+            }
+        } header: {
+            Text(String(localized: "waf.block.responseSection", defaultValue: "拦截响应设置"))
+        } footer: {
+            Text(String(localized: "waf.block.responseHint", defaultValue: "默认返回 Cloudflare 标准拦截页；开启后可返回自定义状态码与响应正文。"))
+        }
+    }
+
+    @ViewBuilder
+    private var wafSkipFormSection: some View {
+        Section {
+            Toggle(String(localized: "waf.skip.currentRuleset", defaultValue: "跳过当前阶段剩余规则"), isOn: $wafSkipCurrentRuleset)
+            Toggle(String(localized: "waf.skip.logging", defaultValue: "记录命中事件日志"), isOn: $wafSkipLogEnabled)
+        } header: {
+            Text(String(localized: "waf.skip.scopeSection", defaultValue: "跳过范围"))
+        }
+
+        Section {
+            ForEach([
+                ("http_ratelimit", L10n.rulesPhaseRateLimit),
+                ("http_request_firewall_managed", String(localized: "waf.skip.phase.managed", defaultValue: "托管 WAF 规则 (Managed WAF)")),
+                ("http_request_sbfm", String(localized: "waf.skip.phase.sbfm", defaultValue: "超级爬虫管理 (Super Bot Fight Mode)")),
+            ], id: \.0) { phaseKey, title in
+                Toggle(title, isOn: Binding(
+                    get: { wafSkipPhases.contains(phaseKey) },
+                    set: { isOn in
+                        if isOn { wafSkipPhases.insert(phaseKey) } else { wafSkipPhases.remove(phaseKey) }
+                    }
+                ))
+            }
+        } header: {
+            Text(String(localized: "waf.skip.phasesSection", defaultValue: "跳过的后续规则阶段 (Phases)"))
+        }
+
+        Section {
+            ForEach([
+                ("zoneLockdown", "Zone Lockdown"),
+                ("uaBlock", "User Agent Blocking"),
+                ("bic", "Browser Integrity Check"),
+                ("hot", "Hotlink Protection"),
+                ("securityLevel", "Security Level"),
+                ("rateLimit", "Rate Limiting (Legacy)"),
+                ("waf", "Managed Rules (Legacy)"),
+            ], id: \.0) { prodKey, title in
+                Toggle(title, isOn: Binding(
+                    get: { wafSkipProducts.contains(prodKey) },
+                    set: { isOn in
+                        if isOn { wafSkipProducts.insert(prodKey) } else { wafSkipProducts.remove(prodKey) }
+                    }
+                ))
+            }
+        } header: {
+            Text(String(localized: "waf.skip.productsSection", defaultValue: "跳过的安全产品 (Products)"))
+        }
+    }
+
+    private func buildRateLimitObject() -> RulesetRateLimit {
+        let chars = rateLimitCharacteristics.isEmpty ? ["ip.src", "cf.colo.id"] : Array(rateLimitCharacteristics).sorted()
+        let reqs = max(Int(rateLimitRequestsPerPeriod.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 100, 1)
+        return RulesetRateLimit(
+            characteristics: chars,
+            period: rateLimitPeriod,
+            requestsPerPeriod: reqs,
+            mitigationTimeout: rateLimitMitigationTimeout,
+            countingExpression: nil,
+            requestsToOrigin: rateLimitRequestsToOrigin ? true : nil
+        )
+    }
+
+    private func populateRateLimitFields(from ratelimit: RulesetRateLimit) {
+        if !ratelimit.characteristics.isEmpty {
+            rateLimitCharacteristics = Set(ratelimit.characteristics)
+        }
+        rateLimitPeriod = ratelimit.period
+        rateLimitRequestsPerPeriod = String(ratelimit.requestsPerPeriod)
+        rateLimitMitigationTimeout = ratelimit.mitigationTimeout
+        rateLimitRequestsToOrigin = ratelimit.requestsToOrigin ?? false
+    }
+
+    private func buildWAFBlockActionParameters() -> [String: RulesetJSONValue]? {
+        guard wafBlockUseCustomResponse else { return nil }
+        let trimmed = wafBlockContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return [
+            "response": .object([
+                "status_code": .number(Double(wafBlockStatusCode)),
+                "content_type": .string(wafBlockContentType),
+                "content": .string(trimmed),
+            ]),
+        ]
+    }
+
+    private func populateWAFBlockFields(from actionParameters: [String: RulesetJSONValue]?) {
+        guard let actionParameters,
+              case .object(let resp)? = actionParameters["response"] else {
+            wafBlockUseCustomResponse = false
+            return
+        }
+        wafBlockUseCustomResponse = true
+        if case .number(let code)? = resp["status_code"] {
+            wafBlockStatusCode = Int(code)
+        }
+        if case .string(let ct)? = resp["content_type"] {
+            wafBlockContentType = ct
+        }
+        if case .string(let content)? = resp["content"] {
+            wafBlockContent = content
+        }
+    }
+
+    private func buildWAFSkipActionParameters() -> [String: RulesetJSONValue]? {
+        var result: [String: RulesetJSONValue] = [:]
+        if wafSkipCurrentRuleset {
+            result["ruleset"] = .string("current")
+        }
+        if !wafSkipPhases.isEmpty {
+            result["phases"] = .array(wafSkipPhases.sorted().map { .string($0) })
+        }
+        if !wafSkipProducts.isEmpty {
+            result["products"] = .array(wafSkipProducts.sorted().map { .string($0) })
+        }
+        if !wafSkipLogEnabled {
+            result["logging"] = .object(["enabled": .bool(false)])
+        }
+        return result.isEmpty ? ["ruleset": .string("current")] : result
+    }
+
+    private func populateWAFSkipFields(from actionParameters: [String: RulesetJSONValue]?) {
+        guard let actionParameters else { return }
+        if case .string(let rs)? = actionParameters["ruleset"] {
+            wafSkipCurrentRuleset = (rs == "current")
+        } else {
+            wafSkipCurrentRuleset = false
+        }
+        if case .array(let phases)? = actionParameters["phases"] {
+            wafSkipPhases = Set(phases.compactMap {
+                if case .string(let s) = $0 { return s }
+                return nil
+            })
+        }
+        if case .array(let products)? = actionParameters["products"] {
+            wafSkipProducts = Set(products.compactMap {
+                if case .string(let s) = $0 { return s }
+                return nil
+            })
+        }
+        if case .object(let logging)? = actionParameters["logging"],
+           case .bool(let enabled)? = logging["enabled"] {
+            wafSkipLogEnabled = enabled
+        }
+    }
+
     private func applyTemplateDefaults(_ template: OriginRuleTemplate) {
         switch template {
         case .changePort:
@@ -2500,399 +2793,6 @@ struct RuleEditView: View {
     }
 }
 
-private struct HeaderRewriteRow: Identifiable {
-    let id: UUID
-    var name: String
-    var operation: String
-    var value: String
-
-    init(id: UUID = UUID(), name: String = "", operation: String = "set", value: String = "") {
-        self.id = id
-        self.name = name
-        self.operation = operation
-        self.value = value
-    }
-}
-
-private enum OriginRuleTemplate: CaseIterable {
-    case changePort
-    case changeOriginHost
-    case overrideHostHeader
-    case overrideSNI
-    case custom
-
-    var title: String {
-        switch self {
-        case .changePort: return L10n.rulesetsOriginTemplateChangePort
-        case .changeOriginHost: return L10n.rulesetsOriginTemplateChangeHost
-        case .overrideHostHeader: return L10n.rulesetsOriginTemplateHostHeader
-        case .overrideSNI: return L10n.rulesetsOriginTemplateSNI
-        case .custom: return L10n.rulesetsOriginTemplateCustom
-        }
-    }
-
-    var showsDestinationHost: Bool {
-        self == .changeOriginHost || self == .custom
-    }
-
-    var showsDestinationPort: Bool {
-        self == .changePort || self == .changeOriginHost || self == .custom
-    }
-
-    var showsHostHeader: Bool {
-        self == .overrideHostHeader || self == .custom
-    }
-
-    var showsSNI: Bool {
-        self == .overrideSNI || self == .custom
-    }
-}
-
-private enum OriginMatchMode {
-    case custom
-    case allRequests
-}
-
-private enum OriginExpressionInputMode {
-    case visual
-    case raw
-}
-
-private struct OriginOverrideRow: View {
-    let title: String
-    let keepLabel: String
-    let overrideLabel: String
-    @Binding var isOverride: Bool
-    @Binding var value: String
-    let placeholder: String
-    var lockOverride = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-
-            if lockOverride {
-                Text(overrideLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Picker(title, selection: $isOverride) {
-                    Text(keepLabel).tag(false)
-                    Text(overrideLabel).tag(true)
-                }
-                .pickerStyle(.segmented)
-            }
-
-            if lockOverride || isOverride {
-                TextField(placeholder, text: $value)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled(true)
-            }
-        }
-    }
-}
-
-
-private enum RegexTestResult {
-    case matched
-    case notMatched
-    case invalidPattern
-}
-
-private struct CountrySelectorSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Binding var selectedCode: String
-    let countries: [RuleConditionValueOptions.CountryOption]
-    let commonCountryCodes: [String]
-
-    @State private var searchText = ""
-
-    private var filteredCountries: [RuleConditionValueOptions.CountryOption] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return countries }
-        return countries.filter {
-            $0.code.localizedCaseInsensitiveContains(query)
-                || $0.name.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    private var commonCountries: [RuleConditionValueOptions.CountryOption] {
-        let set = Set(commonCountryCodes)
-        return filteredCountries.filter { set.contains($0.code) }
-    }
-
-    private var otherCountries: [RuleConditionValueOptions.CountryOption] {
-        let set = Set(commonCountryCodes)
-        return filteredCountries.filter { !set.contains($0.code) }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                Button {
-                    selectedCode = ""
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(L10n.rulesetsOriginConditionValueAny)
-                        Spacer()
-                        if selectedCode.isEmpty {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.tint)
-                        }
-                    }
-                }
-            }
-
-            if !commonCountries.isEmpty {
-                Section(L10n.rulesetsCountrySelectorCommon) {
-                    ForEach(commonCountries) { item in
-                        countryRow(item)
-                    }
-                }
-            }
-
-            Section(L10n.rulesetsCountrySelectorAll) {
-                ForEach(otherCountries) { item in
-                    countryRow(item)
-                }
-            }
-        }
-        .searchable(text: $searchText, prompt: L10n.rulesetsCountrySelectorSearchPrompt)
-        .navigationTitle(L10n.rulesetsCountrySelectorTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.cancel) { dismiss() }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func countryRow(_ item: RuleConditionValueOptions.CountryOption) -> some View {
-        Button {
-            selectedCode = item.code
-            dismiss()
-        } label: {
-            HStack {
-                Text(L10n.rulesetsCountryDisplay(item.code, item.name))
-                Spacer()
-                if selectedCode == item.code {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                }
-            }
-        }
-    }
-}
-
-private struct ExpressionQuickSnippet: Identifiable {
-    let id: String
-    let title: String
-    let value: String
-
-    static func forPhase(_ phase: String?) -> [ExpressionQuickSnippet] {
-        if phase == "http_request_origin" {
-            return [
-                .init(id: "path-admin", title: L10n.rulesetsExprSnippetPathAdmin, value: "http.request.uri.path starts_with \"/admin\""),
-                .init(id: "host-eq", title: L10n.rulesetsExprSnippetHostEquals, value: "http.host eq \"example.com\""),
-                .init(id: "method-get", title: L10n.rulesetsExprSnippetMethodGet, value: "http.request.method eq \"GET\""),
-            ]
-        }
-
-        if phase == "http_request_transform" || phase == "http_request_late_transform" {
-            return [
-                .init(id: "path-api", title: L10n.rulesetsExprSnippetPathAPI, value: "http.request.uri.path starts_with \"/api/\""),
-                .init(id: "query-lang", title: L10n.rulesetsExprSnippetQueryLang, value: "http.request.uri.query contains \"lang=\""),
-                .init(id: "header-ua", title: L10n.rulesetsExprSnippetHeaderUA, value: "http.user_agent contains \"Mozilla\""),
-            ]
-        }
-
-        return [
-            .init(id: "ip-country", title: L10n.rulesetsExprSnippetCountry, value: "ip.geoip.country eq \"US\""),
-            .init(id: "path-login", title: L10n.rulesetsExprSnippetPathLogin, value: "http.request.uri.path eq \"/login\""),
-            .init(id: "method-post", title: L10n.rulesetsExprSnippetMethodPost, value: "http.request.method eq \"POST\""),
-        ]
-    }
-}
-
-private struct ExpressionToken: Identifiable {
-    let id = UUID()
-    let title: String
-    let token: String
-}
-
-private struct ExpressionTokenRow: View {
-    let title: String
-    let tokens: [ExpressionToken]
-    let onTap: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(tokens) { item in
-                        Button(item.title) {
-                            onTap(item.token)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.gray.opacity(0.22))
-                        .foregroundStyle(.primary)
-                        .controlSize(.small)
-                    }
-                }
-                .padding(.vertical, 1)
-            }
-        }
-    }
-}
-
-#if canImport(UIKit)
-private struct ExpressionTextView: UIViewRepresentable {
-    @Binding var text: String
-    @Binding var selectedRange: NSRange
-
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.delegate = context.coordinator
-        view.font = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
-        view.autocorrectionType = .no
-        view.autocapitalizationType = .none
-        view.smartQuotesType = .no
-        view.smartDashesType = .no
-        view.smartInsertDeleteType = .no
-        view.backgroundColor = .clear
-        view.inputAssistantItem.leadingBarButtonGroups = []
-        view.inputAssistantItem.trailingBarButtonGroups = []
-        view.text = text
-        view.selectedRange = selectedRange
-        return view
-    }
-
-    func updateUIView(_ uiView: UITextView, context: Context) {
-        if uiView.text != text {
-            uiView.text = text
-        }
-
-        let clamped = clampedRange(selectedRange, for: text)
-        if uiView.selectedRange.location != clamped.location || uiView.selectedRange.length != clamped.length {
-            uiView.selectedRange = clamped
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    private func clampedRange(_ range: NSRange, for text: String) -> NSRange {
-        let length = (text as NSString).length
-        let location = min(max(range.location, 0), length)
-        let selectedLength = min(max(range.length, 0), max(0, length - location))
-        return NSRange(location: location, length: selectedLength)
-    }
-
-    final class Coordinator: NSObject, UITextViewDelegate {
-        private var parent: ExpressionTextView
-
-        init(_ parent: ExpressionTextView) {
-            self.parent = parent
-        }
-
-        func textViewDidChange(_ textView: UITextView) {
-            parent.text = textView.text
-            parent.selectedRange = textView.selectedRange
-        }
-
-        func textViewDidChangeSelection(_ textView: UITextView) {
-            parent.selectedRange = textView.selectedRange
-        }
-    }
-}
-#else
-private struct ExpressionTextView: View {
-    @Binding var text: String
-    @Binding var selectedRange: NSRange
-
-    var body: some View {
-        TextEditor(text: $text)
-            .font(.system(.body, design: .monospaced))
-    }
-}
-#endif
-
-private enum RulesetActionParametersCodec {
-    nonisolated static func encodeObject(_ object: [String: RulesetJSONValue]) -> String {
-        guard let anyObject = toAny(object),
-              JSONSerialization.isValidJSONObject(anyObject),
-              let data = try? JSONSerialization.data(withJSONObject: anyObject, options: [.prettyPrinted, .sortedKeys]),
-              let text = String(data: data, encoding: .utf8)
-        else {
-            return ""
-        }
-        return text
-    }
-
-    nonisolated static func decodeObject(from text: String) -> [String: RulesetJSONValue]? {
-        guard let data = text.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data),
-              let object = json as? [String: Any]
-        else {
-            return nil
-        }
-        return fromAnyObject(object)
-    }
-
-    nonisolated private static func toAny(_ object: [String: RulesetJSONValue]) -> [String: Any]? {
-        var result: [String: Any] = [:]
-        for (key, value) in object {
-            guard let converted = toAny(value) else { return nil }
-            result[key] = converted
-        }
-        return result
-    }
-
-    nonisolated private static func toAny(_ value: RulesetJSONValue) -> Any? {
-        switch value {
-        case .string(let v): return v
-        case .number(let v): return v
-        case .bool(let v): return v
-        case .null: return NSNull()
-        case .array(let values):
-            var output: [Any] = []
-            for item in values {
-                guard let converted = toAny(item) else { return nil }
-                output.append(converted)
-            }
-            return output
-        case .object(let object):
-            return toAny(object)
-        }
-    }
-
-    nonisolated private static func fromAnyObject(_ object: [String: Any]) -> [String: RulesetJSONValue] {
-        var result: [String: RulesetJSONValue] = [:]
-        for (key, value) in object {
-            result[key] = fromAny(value)
-        }
-        return result
-    }
-
-nonisolated private static func fromAny(_ value: Any) -> RulesetJSONValue {
-        if value is NSNull { return .null }
-        if let v = value as? Bool { return .bool(v) }
-        if let v = value as? String { return .string(v) }
-        if let v = value as? Int { return .number(Double(v)) }
-        if let v = value as? Double { return .number(v) }
-        if let v = value as? [Any] { return .array(v.map(fromAny)) }
-        if let v = value as? [String: Any] { return .object(fromAnyObject(v)) }
-        return .null
-    }
-}
 #Preview("Rule Edit") {
     NavigationStack {
         RuleEditView(

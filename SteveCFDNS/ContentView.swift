@@ -5,6 +5,7 @@ import SwiftUI
 struct ContentView: View {
 
     @Environment(AuthManager.self) private var authManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -14,6 +15,7 @@ struct ContentView: View {
                 LoginView()
             }
         }
-        .animation(.smooth, value: authManager.isAuthenticated)
+        .animation(reduceMotion ? nil : .smooth, value: authManager.isAuthenticated)
+        .adaptiveActiveWindowTracking()
     }
 }
