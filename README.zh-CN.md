@@ -12,11 +12,11 @@
 
 | 项目 | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| 版本 | `v1.0.2`（Build `3`） | `v1.0.2`（Build `3`） |
-| 安装包 | [`SteveCFDNS_v1.0.2_b3.ipa`](SteveCFDNS_v1.0.2_b3.ipa)（17.3 MB） | [`SteveCFDNS_v1.0.2_b3.dmg`](SteveCFDNS_v1.0.2_b3.dmg)（20.1 MB） |
+| 版本 | `v1.0.3`（Build `4`） | `v1.0.3`（Build `4`） |
+| 安装包 | [`SteveCFDNS_v1.0.3_b4.ipa`](SteveCFDNS_v1.0.3_b4.ipa)（19.9 MB） | [`SteveCFDNS_v1.0.3_b4.dmg`](SteveCFDNS_v1.0.3_b4.dmg)（27.3 MB） |
 | 架构 | `arm64`（支持 iPhone 与 iPad） | 通用二进制（`arm64` + `x86_64`） |
 | 签名状态 | 未签名（Release 构建） | Ad-hoc 临时签名（Release 构建） |
-| SHA-256 | `173d042b9dd2ddba1015c93ecfac2900bbc1392f919539fd66dd0682069f59a9` | `d0b7439a45da4c99cf2feb88f0dd05c0f964c4cadf0cc4688c5940fc5b72da2a` |
+| SHA-256 | `4b56ede82b5c2cf77aa61fdca209761dac007ac4a50d65886ddb746c2d12f605` | `0773459c916a82b2e6d320930c1cb540a566131630baf7029dd9759c685f4855` |
 
 ## 安装方式
 
@@ -60,13 +60,12 @@ DMG 内的 App 为 **Ad-hoc 临时签名**，未经过公证。安装到「应�
 | **多账户与权限诊断** | 支持保存并切换多个 Cloudflare API Token（系统 Keychain 加密存储），一键检测 Token 缺失权限并给出修复建议；基于 SwiftData 的本地离线缓存与过期提示。 |
 | **macOS 体验优化** | 可折叠会话历史侧边栏、原生 Markdown 导出、消息悬停快捷操作、工具栏快捷模型切换、可搜索的模型选择器（含厂商筛选与推荐标记）。 |
 
-## v1.0.2（Build 3）更新内容
+## v1.0.3（Build 4）更新内容
 
-- **全新多会话 AI 工作区**：新增双层磁盘持久化会话历史，支持按置顶/今天/昨天/最近 7 天/更早分组、标题与正文全文检索、重命名、复制、从任意消息分叉（Fork）、对话压缩，以及导出包含思考过程与工具调用记录的 Markdown 文件。
-- **消息交互与流式韧性升级**：单条消息支持复制、编辑并重发、重新生成、分叉与删除；新增思考过程（Thinking）折叠展示与可展开的工具执行卡片；远程 LLM 流式客户端改用独立长连接会话，对瞬时网络错误与 429/5xx 响应自动重试。
-- **作用域过滤与并发审批隔离**：新增按账户/多选域名限定的作用域过滤胶囊、单会话独立模型覆盖与固定 Skill 栏、可配上下文 Token 预算与原子裁剪（避免孤立工具结果）、跨会话记忆开关，以及基于 `TaskLocal` 的多会话独立写操作内联审批（支持 1 小时临时授权）。
-- **Private Cloud Compute 与双端平台适配**：新增 Apple 私有云计算开关与无权限自动安全回退；iPhone 端适配 iOS 26.1 底部 `tabViewBottomAccessory` 折叠输入栏；macOS 端补齐可折叠会话侧边栏、悬停操作栏与原生 `NSSavePanel` 导出，实现与 iOS 完整功能对齐。
-- **安全改进**：移除 `ZoneRepository` 中硬编码的域名到期查询密钥回退值，改为仅从本地 `Secrets.plist` 读取。
+- **全面切换至 AssistantKit AI 工作区**：使用 [`AssistantKit`](https://github.com/zxfccmm4/AssistantKit)（`AssistantKit` + `AssistantUI`）替换 macOS 与 iOS/iPadOS 原有自研 AI 助手引擎与界面，带来更平滑的流式输出、滚动上下文压缩、Ask / Agent 双模式切换、调用链 Trace 视图、多类型附件以及粒子消散动效。
+- **Cloudflare 工具集与分级风险审批**：全部 14 个 Cloudflare 运维工具（8 个只读查询 + 6 个写操作）迁移至 `AssistantTool` 协议，支持结构化风险评级（修改 / 高风险破坏性）、输入框内联审批卡片与会话级 1 小时临时信任授权。
+- **完整保留 Skills、域名范围与端侧智能**：保留全部 8 套内置 Cloudflare Skills（支持 `SKILL.md` 导入与渐进加载）、按对话隔离的域名/账户范围筛选胶囊、Apple 智能端侧与私有云计算工具以及独立的 AI 日志摘要功能。
+- **统一设置页与底部悬浮入口**：iOS 设置页与 macOS AI 设置页切换至 `AssistantUI` 服务商与 Skills 管理界面，iOS 26.1+ 适配 `.assistantBottomAccessory` 悬浮快捷输入条。
 
 ## 支持语言
 

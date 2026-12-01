@@ -12,11 +12,11 @@ Get the latest release from [GitHub Releases](https://github.com/zxfccmm4/SteveC
 
 | Field | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| Version | `v1.0.2` (Build `3`) | `v1.0.2` (Build `3`) |
-| Package | [`SteveCFDNS_v1.0.2_b3.ipa`](SteveCFDNS_v1.0.2_b3.ipa) (17.3 MB) | [`SteveCFDNS_v1.0.2_b3.dmg`](SteveCFDNS_v1.0.2_b3.dmg) (20.1 MB) |
+| Version | `v1.0.3` (Build `4`) | `v1.0.3` (Build `4`) |
+| Package | [`SteveCFDNS_v1.0.3_b4.ipa`](SteveCFDNS_v1.0.3_b4.ipa) (19.9 MB) | [`SteveCFDNS_v1.0.3_b4.dmg`](SteveCFDNS_v1.0.3_b4.dmg) (27.3 MB) |
 | Architecture | `arm64` (iPhone & iPad) | Universal (`arm64` + `x86_64`) |
 | Signing | Unsigned (Release) | Ad-hoc signed (Release) |
-| SHA-256 | `173d042b9dd2ddba1015c93ecfac2900bbc1392f919539fd66dd0682069f59a9` | `d0b7439a45da4c99cf2feb88f0dd05c0f964c4cadf0cc4688c5940fc5b72da2a` |
+| SHA-256 | `4b56ede82b5c2cf77aa61fdca209761dac007ac4a50d65886ddb746c2d12f605` | `0773459c916a82b2e6d320930c1cb540a566131630baf7029dd9759c685f4855` |
 
 ## Installation
 
@@ -60,13 +60,12 @@ The DMG is **ad-hoc signed** but not notarized. After installing to `/Applicatio
 | **Multi-Account & Diagnostics** | Manage multiple Cloudflare API Tokens in system Keychain, probe token permissions with fix suggestions, and view cached data offline via SwiftData. |
 | **macOS Experience** | Collapsible conversation history sidebar, native Markdown export, hover message actions, quick model switcher in the toolbar, searchable model picker with vendor filters and recommended badges. |
 
-## What's New in v1.0.2 (Build 3)
+## What's New in v1.0.3 (Build 4)
 
-- **Multi-Conversation AI Workspace**: Added two-tier disk-persisted conversation history with pinned/date buckets, full-text search across titles and message bodies, rename, duplicate, fork from any message, conversation compression, and Markdown export (including thinking blocks and tool executions).
-- **Rich Message & Streaming Experience**: Added message copy, edit & resend, regenerate, fork, and delete actions; shimmering collapsible Thinking disclosure and Tool Execution cards; and resilient long-lived SSE streaming with automatic retry on transient network/HTTP errors.
-- **Scoped Context & Isolated Approvals**: Added domain/account scope filter capsules, per-conversation model overrides and pinned Skills strip, configurable context token budget with atomic pruning, optional cross-session memory, and `TaskLocal`-isolated inline write approvals with optional 1-hour grant.
-- **Apple Private Cloud Compute & Platform Polish**: Added Private Cloud Compute toggle with automatic safe fallback; iOS 26.1 `tabViewBottomAccessory` collapsed composer on iPhone; and full macOS feature parity with a collapsible conversation sidebar and native `NSSavePanel` export.
-- **Security**: Removed the hardcoded fallback API key in `ZoneRepository`, relying solely on local `Secrets.plist`.
+- **AssistantKit-Powered AI Workspace**: Replaced the built-in AI assistant engine and UI across macOS and iOS/iPadOS with [`AssistantKit`](https://github.com/zxfccmm4/AssistantKit) (`AssistantKit` + `AssistantUI`), bringing smoother streaming output, rolling context compaction, Ask / Agent mode switching, Trace inspection sheets, rich attachments, and GPU disintegration effects.
+- **Full Cloudflare Tooling & Risk-Rated Inline Approval**: Migrated all 14 Cloudflare operational tools (8 read-only + 6 write tools) to the `AssistantTool` protocol with structured risk badges (`.modify` / `.destructive`), inline composer approval cards, and optional 1-hour per-conversation trust.
+- **Preserved Skills, Domain Scope & On-Device Intelligence**: Retained all 8 built-in Cloudflare Skills (`SKILL.md` import & progressive loading), per-conversation Cloudflare domain/account scope filtering, Apple Intelligence on-device / Private Cloud Compute support, and the standalone AI Log Insights feature.
+- **Unified Settings & Floating Accessory**: Updated iOS Settings and macOS AI Settings tabs to use `AssistantUI` provider & skills managers, and mounted `.assistantBottomAccessory` on iOS 26.1+ alongside the domain scope selector.
 
 ## Languages
 
