@@ -95,7 +95,7 @@ struct MainTabView: View {
 
     private var isCompactAssistantAccessoryEnabled: Bool {
         #if os(iOS)
-        return selectedTab != .assistant && horizontalSizeClass == .compact
+        return horizontalSizeClass == .compact
         #else
         return false
         #endif
