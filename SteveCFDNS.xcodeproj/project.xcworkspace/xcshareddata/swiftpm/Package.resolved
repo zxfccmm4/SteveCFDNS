@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/zxfccmm4/AssistantKit.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "417dc34347167fb9591b4b15af15e3e605309af5"
+        "revision" : "53402a475f8922737ff9f06c85ad0a8ccd7929bc",
+        "version" : "0.1.0"
       }
     },
     {
