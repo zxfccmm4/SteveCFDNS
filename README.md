@@ -12,11 +12,11 @@ Get the latest release from [GitHub Releases](https://github.com/zxfccmm4/SteveC
 
 | Field | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| Version | `v1.0.3` (Build `4`) | `v1.0.3` (Build `4`) |
-| Package | [`SteveCFDNS_v1.0.3_b4.ipa`](SteveCFDNS_v1.0.3_b4.ipa) (19.9 MB) | [`SteveCFDNS_v1.0.3_b4.dmg`](SteveCFDNS_v1.0.3_b4.dmg) (27.3 MB) |
+| Version | `v1.0.4` (Build `5`) | `v1.0.4` (Build `5`) |
+| Package | [`SteveCFDNS_v1.0.4_b5.ipa`](SteveCFDNS_v1.0.4_b5.ipa) (20.4 MB) | [`SteveCFDNS_v1.0.4_b5.dmg`](SteveCFDNS_v1.0.4_b5.dmg) (29.2 MB) |
 | Architecture | `arm64` (iPhone & iPad) | Universal (`arm64` + `x86_64`) |
 | Signing | Unsigned (Release) | Ad-hoc signed (Release) |
-| SHA-256 | `4b56ede82b5c2cf77aa61fdca209761dac007ac4a50d65886ddb746c2d12f605` | `0773459c916a82b2e6d320930c1cb540a566131630baf7029dd9759c685f4855` |
+| SHA-256 | `89f30e25010dd997225374c3ac69ba318ae22c3c88a4c949e0df2741ff69dcad` | `079e5c9c0b0bd957e5f39a4bd458a71147896263d2aad03a3ba46aa6dd15c814` |
 
 ## Installation
 
@@ -60,12 +60,11 @@ The DMG is **ad-hoc signed** but not notarized. After installing to `/Applicatio
 | **Multi-Account & Diagnostics** | Manage multiple Cloudflare API Tokens in system Keychain, probe token permissions with fix suggestions, and view cached data offline via SwiftData. |
 | **macOS Experience** | Collapsible conversation history sidebar, native Markdown export, hover message actions, quick model switcher in the toolbar, searchable model picker with vendor filters and recommended badges. |
 
-## What's New in v1.0.3 (Build 4)
+## What's New in v1.0.4 (Build 5)
 
-- **AssistantKit-Powered AI Workspace**: Replaced the built-in AI assistant engine and UI across macOS and iOS/iPadOS with [`AssistantKit`](https://github.com/zxfccmm4/AssistantKit) (`AssistantKit` + `AssistantUI`), bringing smoother streaming output, rolling context compaction, Ask / Agent mode switching, Trace inspection sheets, rich attachments, and GPU disintegration effects.
-- **Full Cloudflare Tooling & Risk-Rated Inline Approval**: Migrated all 14 Cloudflare operational tools (8 read-only + 6 write tools) to the `AssistantTool` protocol with structured risk badges (`.modify` / `.destructive`), inline composer approval cards, and optional 1-hour per-conversation trust.
-- **Preserved Skills, Domain Scope & On-Device Intelligence**: Retained all 8 built-in Cloudflare Skills (`SKILL.md` import & progressive loading), per-conversation Cloudflare domain/account scope filtering, Apple Intelligence on-device / Private Cloud Compute support, and the standalone AI Log Insights feature.
-- **Unified Settings & Floating Accessory**: Updated iOS Settings and macOS AI Settings tabs to use `AssistantUI` provider & skills managers, and mounted `.assistantBottomAccessory` on iOS 26.1+ alongside the domain scope selector.
+- **Upgraded to `AssistantKit v0.1.0`**: Locked the AI engine & SwiftUI workspace dependency to the official [`AssistantKit v0.1.0`](https://github.com/zxfccmm4/AssistantKit/releases/tag/v0.1.0) release, delivering the complete native macOS and iOS/iPadOS assistant UI (`AssistantIOSCopilotSheet`, `AssistantMacSidebar`, `AssistantMacProvidersSheet`, `AssistantMacSkillsSheet`, `AssistantTranscriptView`, and `UnifiedComposerView`).
+- **Magpie & Local Provider Usability**: Added optional API key input with a show/hide toggle for Magpie and local Ollama providers while keeping zero-config fallback behavior intact.
+- **Full 5-Language Assistant Localization**: Shipped complete `AssistantKit` and `AssistantUI` `Localizable.xcstrings` translations across English, Simplified Chinese, Traditional Chinese, Japanese, and Korean.
 
 ## Languages
 
