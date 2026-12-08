@@ -12,11 +12,11 @@ Get the latest release from [GitHub Releases](https://github.com/zxfccmm4/SteveC
 
 | Field | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| Version | `v1.1.0` (Build `7`) | `v1.1.0` (Build `7`) |
-| Package | [`SteveCFDNS_v1.1.0_b7.ipa`](SteveCFDNS_v1.1.0_b7.ipa) (18.9 MB) | [`SteveCFDNS_v1.1.0_b7.dmg`](SteveCFDNS_v1.1.0_b7.dmg) (24.4 MB) |
+| Version | `v1.1.1` (Build `8`) | `v1.1.1` (Build `8`) |
+| Package | [`SteveCFDNS_v1.1.1_b8.ipa`](SteveCFDNS_v1.1.1_b8.ipa) (19.1 MB) | [`SteveCFDNS_v1.1.1_b8.dmg`](SteveCFDNS_v1.1.1_b8.dmg) (25.0 MB) |
 | Architecture | `arm64` (iPhone & iPad) | Universal (`arm64` + `x86_64`) |
 | Signing | Unsigned (Release) | Ad-hoc signed (Release) |
-| SHA-256 | `3612f1da972f10310244838ce55cf48ccfccca3f66211c8fca5922b59a3ea081` | `c77422ed7ca1be52f6962a5f53083350093d36665bc15913c91104b3000064b4` |
+| SHA-256 | `6dd41d0352b55ba29283a1f02e6e4bd919e3dd15c39630cfcde8848a7887d509` | `fb359ee61e8ec3e10d5c929e7a86699405300afbf531450259ecc09eab797edf` |
 
 ## Installation
 
@@ -54,17 +54,20 @@ The DMG is **ad-hoc signed** but not notarized. After installing to `/Applicatio
 | **Analytics** | Hourly (24h `httpRequests1hGroups`) and multi-day traffic trends, cache hit rate, cached bandwidth ratio, threat blocking, HTTP status code & top country breakdowns, plus DNS Query Analytics. |
 | **Developer Platform** | Account-level Free-Tier Quota Dashboard (Workers / D1 / Durable Objects with 20:1 WebSocket billing math), Workers full management (Bindings, Cron triggers, Custom Domains, Routes, Deployments, live Tail, Delete), Cloudflare Pages (deployments, retry & rollback), D1 SQL Console, Workers KV browser/editor, R2 Buckets, Durable Objects, WAE SQL Console, Turnstile widgets, and Zero Trust Access. |
 | **Alerts & Multi-Account Fleet** | Cross-account zone fleet overview with upcoming expiry counters and multi-currency Cloudflare plan cost estimation, plus rule-based alerting to Apple notifications, Webhook, Telegram, Bark, Feishu, WeCom, and DingTalk. |
-| **AI Assistant** | Multi-conversation AI workspace powered by `AssistantKit` (Apple Intelligence + OpenAI, Anthropic Claude, Gemini, DeepSeek, OpenRouter, xAI Grok, Ollama, Magpie, custom endpoints) with 14 read tools, 11 inline-approval write tools, scope-aware cross-session memory, one-click context snapshot & error-log attachments, active trust-window badges, and interactive Wirefilter / SQL code-block actions. |
+| **AI Assistant** | Multi-conversation AI workspace powered by `AssistantKit v0.2.0` (Apple Intelligence + OpenAI, Anthropic Claude, Gemini, DeepSeek, OpenRouter, xAI Grok, Ollama, Magpie, custom endpoints) with a native macOS `NSTextView` composer, 14 read tools, 11 inline-approval write tools, 4 Cloudflare chat templates, native voice dictation, external HTTP/SSE MCP client, PDF/image import & privacy scrubbing, conversation PNG export, scope-aware cross-session memory, one-click context snapshot & error-log attachments, active trust-window badges, and interactive Wirefilter / SQL code-block actions. |
 | **Cloudflare Skills** | 9 built-in operational playbooks (including Account Free-Tier Quota & Platform Audit), per-conversation pinned skills, Cloudflare-specific rewrite actions, and custom `SKILL.md` import. |
 | **Widgets & Shortcuts** | 9 Home Screen widgets (including Account Free-Tier Quota Widget) plus Siri & Shortcuts App Intents with interactive Zone pickers, SSL mode switching, and traffic summaries. |
 | **macOS Desktop & Local MCP** | Native macOS 26 Tahoe Liquid Glass console with collapsible platform sidebar groups, unified `⌘K` Command Palette (zones, 12 platform workspaces, AI actions), contextual AI & platform Inspectors, desktop `HSplitView` workbenches for D1 & KV, and an opt-in loopback-only (`127.0.0.1`) MCP JSON-RPC 2.0 server with 9 read-only tools. |
 
-## What's New in v1.1.0 (Build 7)
+## What's New in v1.1.1 (Build 8)
 
-- **Account-Level Cloudflare Developer Platform (iOS & macOS)**: Added a full **Cloud Platform** hub covering the **Free-Tier Quota Dashboard** (Workers 100k/day, D1 reads/writes, Durable Objects 20:1 WebSocket billing), full **Workers** detail management (Bindings, Cron Triggers, Custom Domains, Routes, Deployments, live Tail, Delete), **D1 Databases** with an interactive SQL console, **Workers KV** prefix search & value editor, **R2 Storage**, **Durable Objects**, **Cloudflare Pages** (retry & rollback), **WAE SQL Console**, **Turnstile**, and **Zero Trust Access**.
-- **Smarter AI Assistant & Contextual Ops**: Expanded the AI Assistant to **14 read tools + 11 inline-approval write tools**, 3 new on-device `FoundationModels` tools, and a 9th built-in Skill (`account-quota-platform-audit`). Added active workspace context awareness, scope-prioritized cross-session memory, one-click **Zone Snapshot** and **Recent Error Logs** attachments in the composer `+` menu, live 1-hour trust-window badge with one-click revoke, Cloudflare-specific rewrite presets, and actionable Markdown code blocks (`wirefilter` → WAF rule creation, `sql`/`wae` → D1/WAE SQL console).
-- **Refined macOS 26 Tahoe UI**: Reorganized the macOS sidebar into collapsible **Observability**, **Compute & Storage**, and **Security & Zero Trust** groups with live AI activity/approval dots and local MCP indicators; upgraded `⌘K` into a unified Command Palette across zones, platform modules, and AI actions; added contextual **AI** and **Platform** right-hand Inspectors, floating Liquid Glass platform headers (`⌘R` refresh, Dashboard deep links, 1-click AI audit), native `HSplitView` workbenches for D1 & KV, and polished Settings & Menu Bar Extra.
-- **Analytics, Rulesets, Backup, Alerts, MCP & Quota Widget**: Upgraded 24h Analytics to hourly `httpRequests1hGroups` with HTTP status code / country breakdowns and DNS Query Analytics; fixed macOS SSL advanced settings & added Custom SSL / Origin CA certificates; upgraded Rulesets visual builder (`not (...)`, cookie/referer/ASN/threat-score, Snippets); added JSON Zone Config Backup & Diff, multi-channel Alert Center, Cross-Account Fleet & cost estimator, macOS loopback **Local MCP Server**, **Account Free-Tier Quota Widget**, and iOS 14-type DNS editor with multi-select batch actions.
+- **Upgraded to `AssistantKit v0.2.0`**:
+  - **Native macOS `NSTextView` Composer & IME Fixes**: Replaced the macOS SwiftUI `TextField` with an AppKit multiline editor supporting CJK IME-safe Return handling, configurable `Return` vs `⌘ + Return` send shortcuts, `⌘/⇧/⌥/⌃ + Return` newline insertion, clipboard image/file pasting, automatic large-text-to-attachment conversion, and zero lingering draft text after send.
+  - **Cloudflare Chat Templates, Voice Dictation & MCP Client**: Added 4 built-in Cloudflare operational templates (DNS/SSL Triage, Rulesets & WAF Engineer, Workers & Platform Architect, Security Incident Response), enabled opt-in native `Speech` voice dictation (with localized Microphone & Speech Recognition permission descriptions across iOS & macOS), and brought in `AssistantKit`'s zero-dependency HTTP/SSE MCP client inside macOS Assistant Preferences.
+  - **Attachments, Vision Guard, Export & Long Reasoning**: Added ImageIO thumbnailing & EXIF/GPS privacy scrubbing, PDF import (extracted text or page images), native iOS `PhotosPicker`, per-conversation `draftAttachments` persistence, non-vision model image guards, 15-minute streaming timeouts for long-reasoning models, Prompt Caching toggles, conversation/reply PNG snapshot export, macOS shortcuts (`⌘N`, `⌘K`, `⌘.`, `⌘⇧C`), and fixed macOS Private Cloud Compute entitlement detection.
+- **Complete 5-Language Localization (`en` · `zh-Hans` · `zh-Hant` · `ja` · `ko`)**:
+  - Refactored all remaining hardcoded Chinese UI strings across iOS, macOS, Widgets, App Intents, Developer Platform workspaces, Alerts, Cross-Account Fleet, Config Backup, Local MCP Settings, and AI Assistant approval cards into modern `String(localized:)` / `LocalizedStringResource` keys.
+  - Populated and validated all **838** active app entries in `Localizable.xcstrings` plus **6** Account Quota Widget entries across English, Simplified Chinese, Traditional Chinese, Japanese, and Korean with exact format-placeholder parity.
 
 ## Languages
 
