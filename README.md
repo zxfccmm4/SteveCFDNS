@@ -12,11 +12,11 @@ Get the latest release from [GitHub Releases](https://github.com/zxfccmm4/SteveC
 
 | Field | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| Version | `v1.2.0` (Build `9`) | `v1.2.0` (Build `9`) |
-| Package | [`SteveCFDNS_v1.2.0_b9.ipa`](SteveCFDNS_v1.2.0_b9.ipa) (19.8 MB) | [`SteveCFDNS_v1.2.0_b9.dmg`](SteveCFDNS_v1.2.0_b9.dmg) (26.4 MB) |
+| Version | `v1.2.0` | `v1.2.0` |
+| Package | [`SteveCFDNS_v1.2.0.ipa`](SteveCFDNS_v1.2.0.ipa) (19.8 MB) | [`SteveCFDNS_v1.2.0.dmg`](SteveCFDNS_v1.2.0.dmg) (26.4 MB) |
 | Architecture | `arm64` (iPhone & iPad) | Universal (`arm64` + `x86_64`) |
 | Signing | Unsigned (Release) | Ad-hoc signed (Release) |
-| SHA-256 | `b09413c2a1d05d3c3cdd8e7c41cf237928ae32e9fa60094335668fd5dc56ecf5` | `89c761da62d03631be4ad24cb80ef75fb0c3b498472716b908613e243323777a` |
+| SHA-256 | `435cbee80aac80e940b8bb93fcdf346455142892d655db38c9653e4c7350f3c3` | `28eb0fa5829f74c9462ca9a0051127e18deead70868be4c4623347e874e0e183` |
 
 ## Installation
 
@@ -59,7 +59,7 @@ The DMG is **ad-hoc signed** but not notarized. After installing to `/Applicatio
 | **Widgets & Shortcuts** | 9 Home Screen widgets (including Account Free-Tier Quota Widget) plus Siri & Shortcuts App Intents with interactive Zone pickers, SSL mode switching, and traffic summaries. |
 | **macOS Desktop & Local MCP** | Native macOS 26 Tahoe Liquid Glass console with collapsible platform sidebar groups, unified `⌘K` Command Palette (zones, 12 platform workspaces, AI actions), contextual AI & platform Inspectors, desktop `HSplitView` workbenches for D1 & KV, and an opt-in loopback-only (`127.0.0.1`) MCP JSON-RPC 2.0 server with 9 read-only tools. |
 
-## What's New in v1.2.0 (Build 9)
+## What's New in v1.2.0
 
 - **Upgraded to `AssistantKit v0.3.0` (`MarkdownView 4.9.1` & `Litext 3.8.1`)**:
   - **Unified Apple `FoundationModels` Tool Bridge**: Replaced the legacy 8 read-only on-device tools with `AssistantFoundationModelsToolProxy`, bringing all 25 Cloudflare read/write tools, Skills, and MCP tools to Apple Intelligence & Private Cloud Compute with full domain-scope filtering, inline write approvals, and Trace cards.

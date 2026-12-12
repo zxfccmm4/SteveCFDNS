@@ -12,11 +12,11 @@
 
 | 项目 | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| 版本 | `v1.2.0`（Build `9`） | `v1.2.0`（Build `9`） |
-| 安装包 | [`SteveCFDNS_v1.2.0_b9.ipa`](SteveCFDNS_v1.2.0_b9.ipa)（19.8 MB） | [`SteveCFDNS_v1.2.0_b9.dmg`](SteveCFDNS_v1.2.0_b9.dmg)（26.4 MB） |
+| 版本 | `v1.2.0` | `v1.2.0` |
+| 安装包 | [`SteveCFDNS_v1.2.0.ipa`](SteveCFDNS_v1.2.0.ipa)（19.8 MB） | [`SteveCFDNS_v1.2.0.dmg`](SteveCFDNS_v1.2.0.dmg)（26.4 MB） |
 | 架构 | `arm64`（支持 iPhone 与 iPad） | 通用二进制（`arm64` + `x86_64`） |
 | 签名状态 | 未签名（Release 构建） | Ad-hoc 临时签名（Release 构建） |
-| SHA-256 | `b09413c2a1d05d3c3cdd8e7c41cf237928ae32e9fa60094335668fd5dc56ecf5` | `89c761da62d03631be4ad24cb80ef75fb0c3b498472716b908613e243323777a` |
+| SHA-256 | `435cbee80aac80e940b8bb93fcdf346455142892d655db38c9653e4c7350f3c3` | `28eb0fa5829f74c9462ca9a0051127e18deead70868be4c4623347e874e0e183` |
 
 ## 安装方式
 
@@ -59,7 +59,7 @@ DMG 内的 App 为 **Ad-hoc 临时签名**，未经过公证。安装到「应�
 | **小组件与快捷指令** | 内置 9 款桌面小组件（新增账户免费额度小组件），Siri / 快捷指令支持交互式域名选择器、SSL 模式切换与流量查询。 |
 | **macOS 桌面与本地 MCP** | 原生 macOS 26 Tahoe Liquid Glass 控制台：可折叠平台侧边栏分组、`⌘K` 统一命令面板（域名 + 12 个云平台模块 + 快捷动作）、AI 与平台上下文检查器、D1/KV 原生双栏工作台，以及仅监听 `127.0.0.1` 的只读本地 MCP Server（Bearer 鉴权，9 个工具）。 |
 
-## v1.2.0（Build 9）更新内容
+## v1.2.0 更新内容
 
 - **升级至 `AssistantKit v0.3.0`（同步升级 `MarkdownView 4.9.1` 与 `Litext 3.8.1`）**：
   - **Apple `FoundationModels` 统一工具桥接**：移除旧版 8 个端侧只读工具，统一通过 `AssistantFoundationModelsToolProxy` 将全部 25 个 Cloudflare 读写工具、Skills 与外部 MCP 工具无重复桥接至 Apple Intelligence 与 Private Cloud Compute，完整保留域名范围过滤、写操作内联审批与活动轨迹卡片。
