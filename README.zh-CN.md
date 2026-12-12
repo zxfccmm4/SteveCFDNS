@@ -12,11 +12,11 @@
 
 | 项目 | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| 版本 | `v1.1.1`（Build `8`） | `v1.1.1`（Build `8`） |
-| 安装包 | [`SteveCFDNS_v1.1.1_b8.ipa`](SteveCFDNS_v1.1.1_b8.ipa)（19.1 MB） | [`SteveCFDNS_v1.1.1_b8.dmg`](SteveCFDNS_v1.1.1_b8.dmg)（25.0 MB） |
+| 版本 | `v1.2.0`（Build `9`） | `v1.2.0`（Build `9`） |
+| 安装包 | [`SteveCFDNS_v1.2.0_b9.ipa`](SteveCFDNS_v1.2.0_b9.ipa)（19.8 MB） | [`SteveCFDNS_v1.2.0_b9.dmg`](SteveCFDNS_v1.2.0_b9.dmg)（26.4 MB） |
 | 架构 | `arm64`（支持 iPhone 与 iPad） | 通用二进制（`arm64` + `x86_64`） |
 | 签名状态 | 未签名（Release 构建） | Ad-hoc 临时签名（Release 构建） |
-| SHA-256 | `6dd41d0352b55ba29283a1f02e6e4bd919e3dd15c39630cfcde8848a7887d509` | `fb359ee61e8ec3e10d5c929e7a86699405300afbf531450259ecc09eab797edf` |
+| SHA-256 | `b09413c2a1d05d3c3cdd8e7c41cf237928ae32e9fa60094335668fd5dc56ecf5` | `89c761da62d03631be4ad24cb80ef75fb0c3b498472716b908613e243323777a` |
 
 ## 安装方式
 
@@ -54,20 +54,21 @@ DMG 内的 App 为 **Ad-hoc 临时签名**，未经过公证。安装到「应�
 | **流量与 DNS 分析** | 24h 小时级（`httpRequests1hGroups`）与多日趋势图、缓存命中率、缓存带宽占比、威胁拦截、HTTP 状态码与国家/地区 Top 分布，以及 DNS 查询分析。 |
 | **Cloudflare 开发者平台** | 账户级免费额度仪表盘（Workers / D1 / Durable Objects 20:1 WebSocket 计费）、Workers 完整管理（Bindings、Cron、Custom Domains、Routes、部署历史、实时 Tail、删除）、Cloudflare Pages（部署重试/回滚）、D1 SQL 控制台、Workers KV 键值浏览与编辑、R2 存储桶、Durable Objects、WAE SQL 控制台、Turnstile 与 Zero Trust Access。 |
 | **告警与跨账户总览** | 跨账户域名汇总、到期预警与多币种套餐费用估算；支持本地通知与 Webhook、Telegram、Bark、飞书、企业微信、钉钉多渠道推送。 |
-| **AI 运维助手** | 基于 `AssistantKit v0.2.0` 的多会话工作区（Apple Intelligence + OpenAI / Claude / Gemini / DeepSeek / OpenRouter / Grok / Ollama / Magpie / 自定义兼容接口），配备 macOS 原生 `NSTextView` 输入框、14 个只读工具与 11 个内联审批写工具、4 套 Cloudflare 对话模板、原生语音输入、外部 HTTP/SSE MCP 客户端、PDF/图片导入与隐私脱敏、对话长图导出、作用域优先跨会话记忆、一键附带域名快照/错误日志诊断、1 小时免审批实时徽章与收回，以及 Wirefilter / SQL 代码块快捷动作。 |
+| **AI 运维助手** | 基于 `AssistantKit v0.3.0` 的多会话工作区（Apple Intelligence & Private Cloud Compute 统一 `FoundationModels` 工具桥接 + OpenAI Chat/Responses API / Anthropic Claude Prompt Caching / Gemini / DeepSeek / OpenRouter / Grok / Ollama / Magpie / 自定义兼容接口），配备 macOS `NSTextView` 与 iOS `UITextView` 原生多行输入框、iOS 域名与云平台半屏上下文助手（`AssistantIOSCopilotSheet`）、14 个含 Cloudflare Dashboard 引用链接的只读工具与 11 个内联审批写工具、按会话外部 MCP 工具组治理、4 套 Cloudflare 对话模板、多模态图片/PDF/音频输入、原生 `MarkdownTextView` 长图导出、回复版本历史、真实 Token 与 Prompt 缓存命中统计，以及双端共享的 Wirefilter / SQL 代码块快捷动作。 |
 | **Cloudflare Skills** | 内置 9 套运维规范（新增账户免费额度与平台资源巡检），支持会话固定 Skill、Cloudflare 专属改写动作与导入自定义 `SKILL.md`。 |
 | **小组件与快捷指令** | 内置 9 款桌面小组件（新增账户免费额度小组件），Siri / 快捷指令支持交互式域名选择器、SSL 模式切换与流量查询。 |
 | **macOS 桌面与本地 MCP** | 原生 macOS 26 Tahoe Liquid Glass 控制台：可折叠平台侧边栏分组、`⌘K` 统一命令面板（域名 + 12 个云平台模块 + 快捷动作）、AI 与平台上下文检查器、D1/KV 原生双栏工作台，以及仅监听 `127.0.0.1` 的只读本地 MCP Server（Bearer 鉴权，9 个工具）。 |
 
-## v1.1.1（Build 8）更新内容
+## v1.2.0（Build 9）更新内容
 
-- **升级至 `AssistantKit v0.2.0`**：
-  - **macOS 原生 `NSTextView` 输入框与中文输入法修复**：将 macOS 输入框替换为原生 AppKit 多行编辑器，彻底修复中文 IME 组合态误提交、发送后草稿残留与 `⌘ + Return` 换行问题；支持切换 `Return` / `⌘ + Return` 发送快捷键、剪贴板粘贴图片与文件，以及大段文本自动转为附件。
-  - **Cloudflare 专属对话模板、原生语音输入与外部 MCP 客户端**：新增 4 套 Cloudflare 运维模板（DNS 与 SSL 排障专家、Rulesets 与 WAF 规则工程师、Workers 与云平台架构师、安全与异常应急响应）；启用双端原生 `Speech` 语音输入（含 5 语种麦克风与语音识别权限说明）；macOS 助手偏好设置内集成零依赖 HTTP/SSE MCP 客户端。
-  - **多模态附件、视觉护栏、长图导出与长推理优化**：支持 ImageIO 图片归一化与 EXIF/GPS 隐私清除、PDF 导入（提取文本或渲染页面图）、iOS 原生 `PhotosPicker`、按会话持久化草稿附件、非视觉模型发图拦截提示、15 分钟长推理流式超时与 Prompt Caching 开关、单条回复与整段对话 PNG 图片导出、macOS 快捷操作（`⌘N` / `⌘K` / `⌘.` / `⌘⇧C`），并修复 macOS Private Cloud Compute 权限检测。
-- **全项目 5 语种多语言本地化补全（简体中文 · 繁體中文 · English · 日本語 · 한국어）**：
-  - 重构 iOS、macOS、桌面小组件、快捷指令、云平台工作区、告警中心、跨账户总览、配置快照备份、本地 MCP 设置及 AI 审批卡片中的全部硬编码中文字符串，统一采用现代 `String(localized:)` / `LocalizedStringResource` 规范英文 Key。
-  - 全面补全并校验主工程 `Localizable.xcstrings` 中全部 **838** 条活跃词条及账户免费额度小组件 **6** 条词条的 5 语种翻译，所有动态占位符均与编译器提取签名严格一致。
+- **升级至 `AssistantKit v0.3.0`（同步升级 `MarkdownView 4.9.1` 与 `Litext 3.8.1`）**：
+  - **Apple `FoundationModels` 统一工具桥接**：移除旧版 8 个端侧只读工具，统一通过 `AssistantFoundationModelsToolProxy` 将全部 25 个 Cloudflare 读写工具、Skills 与外部 MCP 工具无重复桥接至 Apple Intelligence 与 Private Cloud Compute，完整保留域名范围过滤、写操作内联审批与活动轨迹卡片。
+  - **iOS 半屏上下文助手与双端代码块动作**：为 iOS 域名详情页与开发者平台主页新增 `AssistantIOSCopilotSheet` 半屏 AI 诊断入口（自动锁定当前域名/账户、一键附带实时快照与专属快捷诊断卡片）；双端统一支持 Markdown 代码块中的 Wirefilter 一键建 WAF 规则、SQL 复制/跳转与「引用追问」。
+  - **Cloudflare Dashboard 引用解析、外部 MCP 治理与 macOS 检查器遥测**：所有 Cloudflare 只读工具自动注册官方 Dashboard 直达链接，模型回复中的 `[^1]` 引用经 `AssistantCitationResolver` 自动转为可点击链接；接入 `.mcpDefault` 按会话外部 MCP 工具组开关与双端 `AssistantMCPServerEditorSheet`（Streamable HTTP + Legacy SSE + Keychain 请求头）；macOS AI 检查器新增最近一轮真实 Token / Prompt 缓存命中率统计、外部 MCP 状态刷新、小/中/大三档原生对话长图导出（`AssistantConversationExportSheet`）与对话模板管理，iOS 设置页同步补齐主题与对话模板入口。
+  - **协议、输入框与多模态全面增强**：新增 OpenAI Responses API（`/responses`）切换、Anthropic 自动 Prompt Caching 断点与首轮系统提示词冻结、iOS 原生 UIKit `UITextView` 多行输入框与 Liquid Glass 导航栏防溢出修复、多模态音频输入、流式生图实时渲染、回复历史版本切换（`PreviousVersionsSheetView`）、默认脱敏的 JSON 配置导入导出、模型目录手动能力覆写与可调触感强度。
+- **Precision Edge Console 全端视觉与诊断体验重塑**：
+  - **统一语义设计系统**：在 iOS、macOS 与全部 9 款桌面小组件落地 `Edge Cobalt` + `Edge Amber` 精密控制台配色体系，新增双层 SF Mono `DNSRecordTypeBadge` 记录徽章、可视化逐跳加密链路卡片 `SSLEncryptionChainCard`（访客 → Cloudflare 边缘 → 源站），以及 iOS 设置页控制台健康遥测条（已接入账户 / Token 权限 / 错误日志）。
+  - **诊断与日志工作台升级**：重构 iOS `LogsView` 与 macOS `MacDiagnosticsWindowView`，支持分类筛选、错误/警告统计徽章、一键复制最新错误及升级版 AI 日志智能分析，并补齐本次全部新增词条的 5 语种翻译。
 
 ## 支持语言
 

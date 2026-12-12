@@ -12,11 +12,11 @@ Get the latest release from [GitHub Releases](https://github.com/zxfccmm4/SteveC
 
 | Field | iOS / iPadOS | macOS |
 | :--- | :--- | :--- |
-| Version | `v1.1.1` (Build `8`) | `v1.1.1` (Build `8`) |
-| Package | [`SteveCFDNS_v1.1.1_b8.ipa`](SteveCFDNS_v1.1.1_b8.ipa) (19.1 MB) | [`SteveCFDNS_v1.1.1_b8.dmg`](SteveCFDNS_v1.1.1_b8.dmg) (25.0 MB) |
+| Version | `v1.2.0` (Build `9`) | `v1.2.0` (Build `9`) |
+| Package | [`SteveCFDNS_v1.2.0_b9.ipa`](SteveCFDNS_v1.2.0_b9.ipa) (19.8 MB) | [`SteveCFDNS_v1.2.0_b9.dmg`](SteveCFDNS_v1.2.0_b9.dmg) (26.4 MB) |
 | Architecture | `arm64` (iPhone & iPad) | Universal (`arm64` + `x86_64`) |
 | Signing | Unsigned (Release) | Ad-hoc signed (Release) |
-| SHA-256 | `6dd41d0352b55ba29283a1f02e6e4bd919e3dd15c39630cfcde8848a7887d509` | `fb359ee61e8ec3e10d5c929e7a86699405300afbf531450259ecc09eab797edf` |
+| SHA-256 | `b09413c2a1d05d3c3cdd8e7c41cf237928ae32e9fa60094335668fd5dc56ecf5` | `89c761da62d03631be4ad24cb80ef75fb0c3b498472716b908613e243323777a` |
 
 ## Installation
 
@@ -54,20 +54,21 @@ The DMG is **ad-hoc signed** but not notarized. After installing to `/Applicatio
 | **Analytics** | Hourly (24h `httpRequests1hGroups`) and multi-day traffic trends, cache hit rate, cached bandwidth ratio, threat blocking, HTTP status code & top country breakdowns, plus DNS Query Analytics. |
 | **Developer Platform** | Account-level Free-Tier Quota Dashboard (Workers / D1 / Durable Objects with 20:1 WebSocket billing math), Workers full management (Bindings, Cron triggers, Custom Domains, Routes, Deployments, live Tail, Delete), Cloudflare Pages (deployments, retry & rollback), D1 SQL Console, Workers KV browser/editor, R2 Buckets, Durable Objects, WAE SQL Console, Turnstile widgets, and Zero Trust Access. |
 | **Alerts & Multi-Account Fleet** | Cross-account zone fleet overview with upcoming expiry counters and multi-currency Cloudflare plan cost estimation, plus rule-based alerting to Apple notifications, Webhook, Telegram, Bark, Feishu, WeCom, and DingTalk. |
-| **AI Assistant** | Multi-conversation AI workspace powered by `AssistantKit v0.2.0` (Apple Intelligence + OpenAI, Anthropic Claude, Gemini, DeepSeek, OpenRouter, xAI Grok, Ollama, Magpie, custom endpoints) with a native macOS `NSTextView` composer, 14 read tools, 11 inline-approval write tools, 4 Cloudflare chat templates, native voice dictation, external HTTP/SSE MCP client, PDF/image import & privacy scrubbing, conversation PNG export, scope-aware cross-session memory, one-click context snapshot & error-log attachments, active trust-window badges, and interactive Wirefilter / SQL code-block actions. |
+| **AI Assistant** | Multi-conversation AI workspace powered by `AssistantKit v0.3.0` (Apple Intelligence & Private Cloud Compute with unified `FoundationModels` tool bridge + OpenAI Chat/Responses API, Anthropic Claude with Prompt Caching, Gemini, DeepSeek, OpenRouter, xAI Grok, Ollama, Magpie, custom endpoints) featuring native macOS `NSTextView` & iOS `UITextView` composers, iOS half-sheet contextual Copilot on Zone & Platform views, 14 read tools with Cloudflare Dashboard deep-link citations, 11 inline-approval write tools, per-conversation MCP tool-group governance, 4 Cloudflare chat templates, multimodal image/PDF/audio input, native `MarkdownTextView` long-image export, reply version history, real token & cache-hit telemetry, and shared Wirefilter / SQL code-block actions across iOS & macOS. |
 | **Cloudflare Skills** | 9 built-in operational playbooks (including Account Free-Tier Quota & Platform Audit), per-conversation pinned skills, Cloudflare-specific rewrite actions, and custom `SKILL.md` import. |
 | **Widgets & Shortcuts** | 9 Home Screen widgets (including Account Free-Tier Quota Widget) plus Siri & Shortcuts App Intents with interactive Zone pickers, SSL mode switching, and traffic summaries. |
 | **macOS Desktop & Local MCP** | Native macOS 26 Tahoe Liquid Glass console with collapsible platform sidebar groups, unified `⌘K` Command Palette (zones, 12 platform workspaces, AI actions), contextual AI & platform Inspectors, desktop `HSplitView` workbenches for D1 & KV, and an opt-in loopback-only (`127.0.0.1`) MCP JSON-RPC 2.0 server with 9 read-only tools. |
 
-## What's New in v1.1.1 (Build 8)
+## What's New in v1.2.0 (Build 9)
 
-- **Upgraded to `AssistantKit v0.2.0`**:
-  - **Native macOS `NSTextView` Composer & IME Fixes**: Replaced the macOS SwiftUI `TextField` with an AppKit multiline editor supporting CJK IME-safe Return handling, configurable `Return` vs `⌘ + Return` send shortcuts, `⌘/⇧/⌥/⌃ + Return` newline insertion, clipboard image/file pasting, automatic large-text-to-attachment conversion, and zero lingering draft text after send.
-  - **Cloudflare Chat Templates, Voice Dictation & MCP Client**: Added 4 built-in Cloudflare operational templates (DNS/SSL Triage, Rulesets & WAF Engineer, Workers & Platform Architect, Security Incident Response), enabled opt-in native `Speech` voice dictation (with localized Microphone & Speech Recognition permission descriptions across iOS & macOS), and brought in `AssistantKit`'s zero-dependency HTTP/SSE MCP client inside macOS Assistant Preferences.
-  - **Attachments, Vision Guard, Export & Long Reasoning**: Added ImageIO thumbnailing & EXIF/GPS privacy scrubbing, PDF import (extracted text or page images), native iOS `PhotosPicker`, per-conversation `draftAttachments` persistence, non-vision model image guards, 15-minute streaming timeouts for long-reasoning models, Prompt Caching toggles, conversation/reply PNG snapshot export, macOS shortcuts (`⌘N`, `⌘K`, `⌘.`, `⌘⇧C`), and fixed macOS Private Cloud Compute entitlement detection.
-- **Complete 5-Language Localization (`en` · `zh-Hans` · `zh-Hant` · `ja` · `ko`)**:
-  - Refactored all remaining hardcoded Chinese UI strings across iOS, macOS, Widgets, App Intents, Developer Platform workspaces, Alerts, Cross-Account Fleet, Config Backup, Local MCP Settings, and AI Assistant approval cards into modern `String(localized:)` / `LocalizedStringResource` keys.
-  - Populated and validated all **838** active app entries in `Localizable.xcstrings` plus **6** Account Quota Widget entries across English, Simplified Chinese, Traditional Chinese, Japanese, and Korean with exact format-placeholder parity.
+- **Upgraded to `AssistantKit v0.3.0` (`MarkdownView 4.9.1` & `Litext 3.8.1`)**:
+  - **Unified Apple `FoundationModels` Tool Bridge**: Replaced the legacy 8 read-only on-device tools with `AssistantFoundationModelsToolProxy`, bringing all 25 Cloudflare read/write tools, Skills, and MCP tools to Apple Intelligence & Private Cloud Compute with full domain-scope filtering, inline write approvals, and Trace cards.
+  - **iOS Half-Sheet Contextual Copilot & Cross-Platform Code Actions**: Added one-tap AI diagnosis (`AssistantIOSCopilotSheet`) to iOS Zone Detail and Developer Platform Hub with auto-scoped live context snapshots and quick prompts, and unified interactive Wirefilter / SQL / follow-up Markdown code-block actions across iOS and macOS.
+  - **Cloudflare Dashboard Citations, MCP Governance & macOS Inspector Telemetry**: Attached canonical Cloudflare Dashboard URLs to all read tools for automatic `[^1]` citation resolution (`AssistantCitationResolver`), added per-conversation `.mcpDefault` tool-group toggles and cross-platform `AssistantMCPServerEditorSheet` (Streamable HTTP + Legacy SSE + Keychain headers), and surfaced real turn token usage, Prompt Cache hit rate, external MCP status, native S/M/L long-image export, and chat template management inside the macOS AI Inspector & iOS Settings.
+  - **Next-Gen Protocols, UIKit Composer & Multimodal Upgrades**: Added OpenAI Responses API (`/responses`), Anthropic Prompt Caching breakpoints & prefix stabilization, native iOS `UITextView` multiline composer with Liquid Glass toolbar overflow fixes, multimodal audio input, live streaming generated images, reply version history (`PreviousVersionsSheetView`), redacted JSON config import/export, model capability overrides, and configurable haptic strength.
+- **Precision Edge Console UI & Diagnostics Redesign**:
+  - **Unified Semantic Visual System**: Adopted the `Edge Cobalt` + `Edge Amber` instrument palette across iOS, macOS, and all 9 Home Screen Widgets, introducing 2-tier SF Mono `DNSRecordTypeBadge` pills, a hop-by-hop `SSLEncryptionChainCard` (`Visitor → Cloudflare Edge → Origin`), and an iOS Settings console health telemetry strip (Accounts, Token Permissions, Error Logs).
+  - **Rebuilt Diagnostics & Logs Experience**: Overhauled iOS `LogsView` and macOS `MacDiagnosticsWindowView` with category filtering, real-time error/warning telemetry, latest-error quick copy, and improved AI Log Insight presentation, plus full 5-language localization parity for all new UI strings.
 
 ## Languages
 
